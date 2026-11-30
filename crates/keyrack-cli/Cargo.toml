@@ -1,0 +1,36 @@
+[package]
+name = "keyrack-cli"
+version = "0.5.0"
+description = "KeyRack CLI tools: lint, provision, migrate, admin (Workstream 3)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "keyrack"
+path = "src/main.rs"
+
+[dependencies]
+keyrack-core = { workspace = true }
+keyrack-service = { workspace = true }
+keyrack-sqlite = { workspace = true }
+
+anyhow = { workspace = true }
+clap = { workspace = true }
+ed25519-dalek = "2"
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = "0.9"
+chrono = { workspace = true }
+uuid = { workspace = true }
+blake3 = { workspace = true }
+csv = "1"
+tonic = "0.12"
+prost = "0.13"
+
+[lints]
+workspace = true

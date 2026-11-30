@@ -1,0 +1,58 @@
+[package]
+name = "keyrack-core"
+version = "0.5.0"
+description = "KeyRack core library: types, traits, canonicalization, LID, rule engine, resolver"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+blake3 = { workspace = true }
+uuid = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+async-trait = { workspace = true }
+tracing = { workspace = true }
+unicode-normalization = "=0.1.25"
+zeroize = { version = "1", features = ["derive"] }
+
+# YAML parsing for rule/namespace config
+serde_yaml = "0.9"
+
+# Crypto primitives for software/in-memory providers
+aes-gcm = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core", "zeroize"] }
+getrandom-ec = { package = "getrandom", version = "0.4", features = ["sys_rng"] }
+p256 = { version = "0.14", features = ["ecdsa"] }
+p384 = { version = "0.14", features = ["ecdsa"] }
+rsa = { version = "0.9", features = ["sha2"] }
+sha2 = "0.10"
+hmac = "0.12"
+rand = "0.8"
+subtle = "2"
+
+# X.509 certificate parsing for mTLS authenticator
+x509-cert = "0.2"
+der = "0.7"
+base64 = { workspace = true }
+
+tokio = { workspace = true }
+jsonwebtoken = { workspace = true }
+reqwest = { workspace = true }
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+proptest = { workspace = true }
+rcgen = "0.14"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[[bench]]
+name = "resolve"
+harness = false
+
+[lints]
+workspace = true

@@ -1,0 +1,27 @@
+[package]
+name = "keyrack-sqlite"
+version = "0.5.0"
+description = "KeyRack SQLite storage backend for single-node deployments"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+uuid = { workspace = true }
+keyrack-core = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[dev-dependencies]
+keyrack-test-support = { workspace = true }
+blake3 = { workspace = true }
+tempfile = "3"
+
+[lints]
+workspace = true
