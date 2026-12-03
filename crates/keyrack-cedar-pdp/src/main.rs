@@ -52,6 +52,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map_err(|e| format!("failed to initialize Cedar engine: {e}"))?,
     );
 
+    #[cfg(unix)]
+    reload_on_hangup(Arc::clone(&engine), policy_path.clone())?;
+
     let addr: std::net::SocketAddr = std::env::var("CEDAR_PDP_ADDR")
         .unwrap_or_else(|_| "[::1]:8181".into())
         .parse()?;
@@ -62,5 +65,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, router).await?;
 
+    Ok(())
+}
+
+/// Re-read the policy file on SIGHUP. A file that cannot be read or parsed is
+/// rejected and the policies already loaded stay in force.
+#[cfg(unix)]
+fn reload_on_hangup(engine: Arc<CedarEngine>, policy_path: String) -> std::io::Result<()> {
+    use tokio::signal::unix::{signal, SignalKind};
+
+    let mut hangup = signal(SignalKind::hangup())?;
+    tokio::spawn(async move {
+        while hangup.recv().await.is_some() {
+            let result = match tokio::fs::read_to_string(&policy_path).await {
+                Ok(src) => engine.reload_policies(&src).await,
+                Err(e) => Err(format!("failed to read policy file: {e}")),
+            };
+            if let Err(e) = result {
+                tracing::error!(path = %policy_path, error = %e, "policy reload rejected; keeping current policies");
+            }
+        }
+    });
     Ok(())
 }

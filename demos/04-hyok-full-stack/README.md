@@ -168,7 +168,11 @@ In production, this would typically be 60–300 seconds (balancing latency vs lo
 ### Cedar Policies
 
 Edit `config/cedar-policy.cedar` to add/remove permitted principals.
-The PDP hot-reloads on file change (if using the file-watch mode in production).
+To apply edits without a restart, send the PDP `SIGHUP`
+(`docker compose kill -s HUP cedar-pdp`). A file that fails to parse is
+rejected and the previous policies stay in force. The file is a single-file
+bind mount, so an editor that replaces the file instead of writing it in place
+needs a container restart.
 
 ### JWT Claims
 
