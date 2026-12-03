@@ -1,5 +1,10 @@
 # KeyRack
 
+> KeyRack Core continues [KeyRack-io/keyrack](https://github.com/KeyRack-io/keyrack),
+> now archived, where it was developed from May to November 2026: 240 commits
+> and 79 pull requests. This repository starts from a snapshot of that work
+> at 0.5.0.
+
 **Sovereign key management with pluggable HSM backends.**
 
 KeyRack Core is an open-source key lifecycle service with gRPC and REST APIs,
