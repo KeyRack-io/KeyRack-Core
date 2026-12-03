@@ -95,8 +95,8 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source ~/.cargo/env
 
 # Clone and build
-git clone https://github.com/KeyRack-io/keyrack-core.git
-cd keyrack-core
+git clone https://github.com/KeyRack-io/KeyRack-Core.git
+cd KeyRack-Core
 cargo build --release -p keyrack-service
 
 # Copy binary
