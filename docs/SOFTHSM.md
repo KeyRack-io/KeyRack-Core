@@ -1,6 +1,6 @@
 # Persistent SoftHSM profile
 
-The `keyrack-service-softhsm` image packages the service and SoftHSM2 for a
+The `keyrack-core-softhsm` image packages the service and SoftHSM2 for a
 single writer with durable SQLite metadata and a file-backed token. The token
 files and metadata must survive together: SQLite stores records and provider
 handles, not a replacement for the provider's key material. SoftHSM provides
