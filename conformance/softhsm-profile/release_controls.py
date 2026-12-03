@@ -63,7 +63,7 @@ def main():
         root = Path(temporary)
         env = {
             "GITHUB_SHA": sha, "GITHUB_API_URL": "https://api.github.com",
-            "GITHUB_REPOSITORY": "KeyRack-io/keyrack", "GH_TOKEN": "synthetic-unused-token",
+            "GITHUB_REPOSITORY": "KeyRack-io/KeyRack-Core", "GH_TOKEN": "synthetic-unused-token",
             "GITHUB_OUTPUT": str(root / "output"),
             "SOURCE_FILE": str(root / "release-source.json"),
             "SOFTHSM_IMAGE": artifact["image"], "TESTED_RUN_ID": "123",
