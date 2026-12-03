@@ -4,6 +4,12 @@ All notable changes to KeyRack will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- `keyrack-cedar-pdp` reloads its policy file on `SIGHUP`. A file that cannot be
+  read or parsed is rejected, and the policies already loaded stay in force.
+  Earlier documentation described hot-reload that nothing triggered.
+
 ## [0.5.0] — 2026-11-30
 
 First release from `KeyRack-io/keyrack-core`, which starts from a single
