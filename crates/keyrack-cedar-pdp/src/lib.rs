@@ -21,7 +21,7 @@
 //! Standalone Cedar PDP companion for `KeyRack`.
 //!
 //! This binary wraps the `cedar-policy` crate, serves the `KeyRack`
-//! authz request schema over HTTP, and hot-reloads policy bundles.
+//! authz request schema over HTTP, and reloads its policy file on `SIGHUP`.
 //!
 //! Operators who want Cedar without OPA-level complexity deploy this
 //! as a sidecar.  Operators who already use OPA, `AuthZed`, AVP, or

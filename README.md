@@ -1,5 +1,10 @@
 # KeyRack
 
+> KeyRack Core continues [KeyRack-io/keyrack](https://github.com/KeyRack-io/keyrack),
+> now archived, where it was developed from May to November 2026: 240 commits
+> and 79 pull requests. This repository starts from a snapshot of that work
+> at 0.5.0.
+
 **Sovereign key management with pluggable HSM backends.**
 
 KeyRack Core is an open-source key lifecycle service with gRPC and REST APIs,
@@ -45,8 +50,8 @@ for changes and compatibility notes.
 Start the full stack (KeyRack service + Cedar PDP) with Docker Compose:
 
 ```bash
-git clone https://github.com/KeyRack-io/keyrack-core.git
-cd keyrack-core
+git clone https://github.com/KeyRack-io/KeyRack-Core.git
+cd KeyRack-Core
 docker compose up -d keyrack-service
 ```
 

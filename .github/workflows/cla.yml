@@ -29,7 +29,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-signatures: signatures/cla/v1.json
-          path-to-document: https://github.com/KeyRack-io/keyrack-core/blob/main/CLA.md
+          path-to-document: https://github.com/KeyRack-io/KeyRack-Core/blob/main/CLA.md
           branch: cla-signatures
           allowlist: EnSec4Git,dependabot[bot],github-actions[bot]
           lock-pullrequest-aftermerge: false

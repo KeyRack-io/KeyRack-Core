@@ -130,3 +130,25 @@ impl ActionName for keyrack_core::audit::AuditAction {
             .unwrap_or_else(|| format!("{self:?}"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ONE: &str = "permit(principal, action, resource);";
+    const TWO: &str = "permit(principal, action, resource);\nforbid(principal, action, resource);";
+
+    #[tokio::test]
+    async fn reload_replaces_the_policy_set() {
+        let engine = CedarEngine::new(ONE, None).expect("engine");
+        assert_eq!(engine.reload_policies(TWO).await, Ok(2));
+        assert_eq!(engine.policy_count().await, 2);
+    }
+
+    #[tokio::test]
+    async fn rejected_reload_keeps_the_loaded_policies() {
+        let engine = CedarEngine::new(TWO, None).expect("engine");
+        assert!(engine.reload_policies("permit(principal,").await.is_err());
+        assert_eq!(engine.policy_count().await, 2);
+    }
+}
