@@ -45,7 +45,7 @@ The crate is not published on crates.io. Use the pinned git dependency below.
 
 ```toml
 [dependencies]
-keyrack-core = { git = "https://github.com/KeyRack-io/keyrack.git", rev = "70bf446def1cac32881e5e24d36f653551cdc25f" }
+keyrack-core = { git = "https://github.com/KeyRack-io/KeyRack-Core.git", tag = "v0.5.0" }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
