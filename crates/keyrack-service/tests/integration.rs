@@ -45,6 +45,8 @@ mod deletion_dependencies;
 mod deletion_override;
 #[path = "integration/lifecycle_metadata.rs"]
 mod lifecycle_metadata;
+#[path = "integration/pdp_unreachable.rs"]
+mod pdp_unreachable;
 use tonic::Request;
 
 use base64::Engine as _;
