@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
   "recorded_on": "2026-11-04",
-  "source_commit": "558bd6a6561e1f9e77cf506ad7f3fdc02ed764ec",
+  "source_commit": "4633af0072823d890e27278d69cfb30e8907d09b",
   "source_tree": "2ebfb752f7a53cb4e63c1fbc63ee200b164705db",
-  "contract_url": "https://github.com/KeyRack-io/keyrack/blob/558bd6a6561e1f9e77cf506ad7f3fdc02ed764ec/docs/WRAPPED_KEY_MIGRATION.md",
+  "contract_url": "https://github.com/KeyRack-io/keyrack/blob/4633af0072823d890e27278d69cfb30e8907d09b/docs/WRAPPED_KEY_MIGRATION.md",
   "ci_checkout_commit": "ed4dccb0c92ff952bd2cc84da85e05ca311f27fb",
   "ci_checkout_tree": "2ebfb752f7a53cb4e63c1fbc63ee200b164705db",
-  "ci_base_commit": "8f45f83f212fb21ec3db9b0fe086499248636ea9",
+  "ci_base_commit": "bc5094e5e6b6b161b4b4556c05663535c05b58cb",
   "ci_event": "pull_request",
   "ci_runs": [
     {
       "name": "CI",
       "id": 41475420166,
-      "head_sha": "558bd6a6561e1f9e77cf506ad7f3fdc02ed764ec",
+      "head_sha": "4633af0072823d890e27278d69cfb30e8907d09b",
       "conclusion": "success",
       "url": "https://github.com/KeyRack-io/keyrack/actions/runs/41475420166"
     },
     {
       "name": "REST and gRPC surface parity",
       "id": 41475419914,
-      "head_sha": "558bd6a6561e1f9e77cf506ad7f3fdc02ed764ec",
+      "head_sha": "4633af0072823d890e27278d69cfb30e8907d09b",
       "conclusion": "success",
       "url": "https://github.com/KeyRack-io/keyrack/actions/runs/41475419914"
     },
     {
       "name": "Wrapped-key migration",
       "id": 41475419960,
-      "head_sha": "558bd6a6561e1f9e77cf506ad7f3fdc02ed764ec",
+      "head_sha": "4633af0072823d890e27278d69cfb30e8907d09b",
       "conclusion": "success",
       "url": "https://github.com/KeyRack-io/keyrack/actions/runs/41475419960"
     }
