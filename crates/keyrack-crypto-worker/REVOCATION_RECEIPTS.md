@@ -3,7 +3,7 @@
 The provisional executable accepts authenticated canonical
 `Evidence<RevocationCommand>` and returns authenticated
 `Evidence<RevocationResult>` for the command's whole authority scope. It consumes
-A2's v1 ruling at `3fc2bd2` and source rename at `be2ede3`: one result, no per-operation field or third disposition.
+A2's v1 ruling at `3137f3e` and source rename at `dd1b5f9`: one result, no per-operation field or third disposition.
 This implements a local applied-fence observation, not all-holder completion,
 production profile approval, destruction, or a revocation platform.
 
@@ -52,7 +52,7 @@ unreleased response in the scope, including responses not named by lease
 diagnostics. It asserts permanent loss of future release capability, not erasure
 of all copies. The scope comes from the authenticated command, never a subset
 selected by `observed_leases`. A2 renamed the source variant to
-`FurtherReleaseBlocked` at `be2ede3`; wire values remain 1 and 2 and are encoded
+`FurtherReleaseBlocked` at `dd1b5f9`; wire values remain 1 and 2 and are encoded
 solely by the shared codec.
 
 The exact linearization point, atomic capsule assumption, staging-fault scope,

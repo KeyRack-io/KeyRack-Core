@@ -51,7 +51,7 @@ Before handing off `v0.5.0`, complete the release re-pin in
   and record identical trees rather than assuming equivalence.
 - Preserve a new conformance receipt with those revision/run identifiers and the
   fence-control artifact digest. Update the active handoff pin while retaining
-  the `4c0822e` and `558bd6a` records as historical evidence. Do not move the tag or relabel old
+  the `d71c17a` and `4633af0` records as historical evidence. Do not move the tag or relabel old
   CI results to complete the pin.
 
 ## Demo coverage model

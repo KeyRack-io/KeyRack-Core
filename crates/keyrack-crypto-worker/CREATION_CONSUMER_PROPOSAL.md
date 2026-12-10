@@ -95,8 +95,8 @@ publication and production profile approval are **UNMET**, not implied by typed 
 The [two-user supervisor fixture](SUPERVISOR_ISOLATION.md) now demonstrates
 credential-file isolation across restart and rotation in Linux CI. Deployments
 must preserve those demonstrated controls; this is not production attestation.
-A2 merge `bfa0060` carries the hook contribution, but the workflow at base
-`4e639ad` does not invoke it. A2 corrected the invocation at `c730a3a`, present
+A2 merge `d3df896` carries the hook contribution, but the workflow at base
+`a7662db` does not invoke it. A2 corrected the invocation at `c730a3a`, present
 on the fetched target `27b5923`. Actual CI run evidence for each worker revision
 and required lane gating remain separate obligations. The credential file
 ownership/mode enforcement remains intact.

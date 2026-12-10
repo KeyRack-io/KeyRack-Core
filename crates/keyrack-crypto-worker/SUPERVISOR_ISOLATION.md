@@ -94,7 +94,7 @@ replace the external authority, or change required repository checks.
 
 
 The corrected fixture passed on Ubuntu 24.04 in [CI run 34103419226](https://github.com/KeyRack-io/keyrack/actions/runs/34103419226/job/101682857423),
-commit `049c5b8ec0ea621d74c2504c4538fa2137609522`: worker UID 999, coordinator real/
+commit `6c458b2d9fc057e680053dcf32b2afb1bd3d2e4e`: worker UID 999, coordinator real/
 effective/saved UID 997, zero effective capabilities, three native-Vault executions
 and six EACCES probes. Unit/users/files cleanup passed before the final success
 message. The first run had passed the probes but failed a redundant systemd cleanup

@@ -6,7 +6,7 @@ contract. No service depends on it. Start requires the explicit
 `--provisional-harness` flag and a base64 Ed25519 verification key supplied by a
 trusted launcher. The test authority holds the signing key outside the worker.
 
-The implementation consumes `keyrack_core::custody` from `0476087` (the rebased
+The implementation consumes `keyrack_core::custody` from `a489ac7` (the rebased
 successor of `a74f884`) for native creation, and retains V1 `WrappingContext` and `ParentWrappedMaterial` accessors
 for the provisional encrypt/decrypt adapter. It changes none of these shared types. Its private
 fixture descriptor is only checked structurally; no worker lifecycle is inferred
@@ -75,7 +75,7 @@ canonical local revocation results; lease cleanup remains provisional.
 
 The [canonical local receipt path](REVOCATION_RECEIPTS.md) authenticates the exact
 `RevocationCommand` and returns a signed, command-bound `RevocationResult` for its
-whole authority scope. A2's ruling at `3fc2bd2` maps mixed prior commits and pending
+whole authority scope. A2's ruling at `3137f3e` maps mixed prior commits and pending
 suppression to one wire-value-2 result; indeterminate output yields no receipt.
 Lease diagnostics are sorted, bounded to 128 and do not limit the domain-wide purge.
 
@@ -194,7 +194,7 @@ proofs, generated cache sequences and the actual IPC decoder fuzz target.
 
 **Distinct-UID fixture acceptance demonstrated on Linux.** The
 [two-user supervisor fixture](SUPERVISOR_ISOLATION.md) passed in the existing Vault
-lane at `049c5b8`: three native worker executions under a dedicated non-root user,
+lane at `6c458b2`: three native worker executions under a dedicated non-root user,
 and six actual coordinator-user token-open attempts returning `EACCES`, before and
 after startup, restart and credential replacement/revocation. It verifies real UID
 and capability state, uses a clean coordinator environment and requires cleanup.
@@ -246,6 +246,6 @@ does not implement zeroizing Drop. This prototype makes no full-memory erasure,
 host-root exclusion, hardware-custody, or child-HYOK claim.
 
 The original branch base was `27e0f51`. After the A2 rebase recovery, this branch
-is based on `4e639ad` and **includes** PKCS#11 concurrency fix `f63b347`. The worker
-replays landed at `9e69991` and `bb1497e`; the original V1 material/wrapping files
+is based on `a7662db` and **includes** PKCS#11 concurrency fix `3a505ac`. The worker
+replays landed at `df6d89c` and `6c63ee4`; the original V1 material/wrapping files
 remain unchanged. This slice does not exercise concurrent PKCS#11 login.

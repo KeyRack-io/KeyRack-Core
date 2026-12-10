@@ -1,8 +1,8 @@
 # Wrapped-key migration
 
-**Reviewed implementation:** `4c0822e69036e3b032de60f278b835b43243c244`, including
-main `bf2316dcf082b84eae524ec733722e108ecdafbe`. The [pinned CI and conformance evidence](#pinned-revision-and-ci-results)
-below applies to this integrated implementation. `558bd6a` is historical and is
+**Reviewed implementation:** `d71c17a7e339332ae6fad133e20e66d24f6a7587`, including
+main `9f8e9dcd94726e4d301b72da639caf0dd2a80021`. The [pinned CI and conformance evidence](#pinned-revision-and-ci-results)
+below applies to this integrated implementation. `4633af0` is historical and is
 no longer the review baseline. This documentation update records the evidence;
 it changes no implementation or tests. The [final review receipt](https://github.com/KeyRack-io/keyrack/pull/66#issuecomment-6618787921)
 names the final PR head, including this evidence-only update, and its CI runs.
@@ -211,7 +211,7 @@ migration fence.
 The protocol agreed for [wrapped-child rotation, #68](https://github.com/KeyRack-io/keyrack/pull/68)
 is **first reservation admitted under the shared storage writer fence wins**.
 The rotation implementation reviewed for this agreement is
-`f6e8797d67a88e39cf47cad0152d47fad35a4c87`; it is separate from the pinned #66
+`965cfd7e304b13618034ea8fcd8e39f9f9090a07`; it is separate from the pinned #66
 evidence below. Wrapped-child rotation is not enabled by the #66 baseline alone.
 
 1. If migration is Reserved or Staged first, rotation is refused retryably
@@ -269,8 +269,8 @@ its old parent survives, and does not erase database logs or backups.
 ### Pinned revision and CI results
 
 The reviewed implementation and results are pinned to
-[`4c0822e69036e3b032de60f278b835b43243c244`](https://github.com/KeyRack-io/keyrack/commit/4c0822e69036e3b032de60f278b835b43243c244),
-which merges main `bf2316dcf082b84eae524ec733722e108ecdafbe`. The three runs below report that exact `head_sha`
+[`d71c17a7e339332ae6fad133e20e66d24f6a7587`](https://github.com/KeyRack-io/keyrack/commit/d71c17a7e339332ae6fad133e20e66d24f6a7587),
+which merges main `9f8e9dcd94726e4d301b72da639caf0dd2a80021`. The three runs below report that exact `head_sha`
 and `success`; verified on 2026-11-04. Their checkout logs identify GitHub's PR
 merge commit `1a47b3565f94fd5e1cffa7fe4bcf1d5149d7a534`. Both source and tested merge have Git tree
 `fcf8dc9f41ba034b77e53bcab12d94aacee1b68a`: the tested contents are identical.
@@ -284,7 +284,7 @@ merge commit `1a47b3565f94fd5e1cffa7fe4bcf1d5149d7a534`. Both source and tested 
 The migration run's [migration-fence-controls artifact](https://github.com/KeyRack-io/keyrack/actions/runs/41744529291/artifacts/13282294383)
 contains the complete logs and `results.json`. Its downloaded archive SHA-256 is
 `e07019446046569997328679ac9c38f4d892d90756f60a233da36f3dce56ee20`.
-The [archived conformance receipt](evidence/wrapped-key-migration-4c0822e.json)
+The [archived conformance receipt](evidence/wrapped-key-migration-d71c17a.json)
 preserves the result, all 19 control names, source-file hashes, source/checkout
 SHAs, tree identity and run links independently of CI artifact retention. Every
 receipt source-file hash was checked against the pinned commit. Local validation
@@ -293,7 +293,7 @@ of this implementation also passed 1,129 workspace tests (33 existing skips),
 test, and the deletion-scheduling/logical-count reverted controls. The linked
 migration CI job runs the migration subset of PostgreSQL conformance.
 
-The [558bd6a receipt](evidence/wrapped-key-migration-558bd6a.json) remains historical
+The [4633af0 receipt](evidence/wrapped-key-migration-4633af0.json) remains historical
 evidence only. It does not cover the main integration, typed reservation-intent
 conflict, fail-closed default fence, or shared migration dependency query above.
 

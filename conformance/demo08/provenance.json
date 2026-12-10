@@ -1,5 +1,5 @@
 {
-  "source_commit": "cb14176f80bf64e2005be5323717cbd675418785",
+  "source_commit": "0b2261670eb910d3b1caed42a380ab245d298348",
   "source_path": "demos/08-cascade-rotation/scripts/run-demo.sh",
   "fixture": "run-demo-depth-two.sh",
   "sha256": "0e41d4324a939619820d7974e9c8624371a22bd0b07924325172413c6bffe59e",
