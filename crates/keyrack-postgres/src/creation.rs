@@ -90,7 +90,8 @@ async fn load_creation(
     operation: Uuid,
 ) -> Result<Option<StoredCreation>> {
     let query = format!("{JOURNAL_SELECT} WHERE operation_id = $1");
-    let row = sqlx::query(&query)
+    // Built only from constant fragments; values are bound parameters.
+    let row = sqlx::query(sqlx::AssertSqlSafe(query))
         .bind(operation.to_string())
         .fetch_optional(&mut *connection)
         .await
@@ -475,7 +476,8 @@ impl PostgresStorage {
             "{JOURNAL_SELECT} WHERE phase != 'committed' AND operation_id > $1 \
              ORDER BY operation_id LIMIT $2"
         );
-        let rows = sqlx::query(&query)
+        // Built only from constant fragments; values are bound parameters.
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query))
             .bind(
                 after
                     .map(|operation| operation.to_string())
