@@ -506,6 +506,84 @@ impl FileSink {
     pub fn new(path: impl Into<std::path::PathBuf>) -> Self {
         Self { path: path.into() }
     }
+
+    /// The chain head a new process must continue from when it appends to
+    /// this file: [`chain_link`] of the last event already in the file, or
+    /// [`CHAIN_GENESIS_HASH`] when the file is missing or holds no events.
+    ///
+    /// Restarting the chain at genesis on every start would make a log that
+    /// spans a restart fail verification, and would let a whole run be cut
+    /// out without breaking a link. Resuming from the file keeps one chain
+    /// across every run that writes to it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read, or when its last non-empty line is
+    /// not an audit event (for example a write torn by a crash). The service
+    /// refuses to start rather than silently begin a second chain; the
+    /// operator inspects the log and moves it aside if needed.
+    pub fn resume_chain_head(&self) -> crate::error::Result<String> {
+        let Some(line) = last_non_empty_line(&self.path).map_err(|e| {
+            crate::error::KeyRackError::Other(format!(
+                "cannot read audit log {} to resume its hash chain: {e}",
+                self.path.display()
+            ))
+        })?
+        else {
+            return Ok(CHAIN_GENESIS_HASH.to_string());
+        };
+        let event: AuditEvent = serde_json::from_str(&line).map_err(|e| {
+            crate::error::KeyRackError::Other(format!(
+                "the last line of audit log {} is not an audit event ({e}); refusing to start a \
+                 new hash chain on top of it. Verify the log with `keyrack audit verify`, and \
+                 move it aside if its tail is damaged",
+                self.path.display()
+            ))
+        })?;
+        Ok(chain_link(&event))
+    }
+}
+
+/// The last non-empty line of `path`, read from the end of the file so that a
+/// large log is not read whole. `Ok(None)` when the file does not exist or has
+/// no non-empty line.
+fn last_non_empty_line(path: &std::path::Path) -> std::io::Result<Option<String>> {
+    use std::io::{Read, Seek, SeekFrom};
+    const CHUNK: u64 = 64 * 1024;
+
+    let mut file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let len = file.metadata()?.len();
+    let mut end = len;
+    let mut tail: Vec<u8> = Vec::new();
+    loop {
+        // Trailing newlines and blank lines are skipped before looking for
+        // the line's start.
+        while tail.last().is_some_and(|b| *b == b'\n' || *b == b'\r') {
+            tail.pop();
+        }
+        if let Some(pos) = tail.iter().rposition(|b| *b == b'\n') {
+            let line = String::from_utf8_lossy(&tail[pos + 1..]).into_owned();
+            return Ok(Some(line));
+        }
+        if end == 0 {
+            return Ok(if tail.is_empty() {
+                None
+            } else {
+                Some(String::from_utf8_lossy(&tail).into_owned())
+            });
+        }
+        let start = end.saturating_sub(CHUNK);
+        let mut chunk = vec![0u8; usize::try_from(end - start).unwrap_or(0)];
+        file.seek(SeekFrom::Start(start))?;
+        file.read_exact(&mut chunk)?;
+        chunk.extend_from_slice(&tail);
+        tail = chunk;
+        end = start;
+    }
 }
 
 #[async_trait]
@@ -575,8 +653,15 @@ impl AuditChain {
     /// Start a fresh chain at [`CHAIN_GENESIS_HASH`].
     #[must_use]
     pub fn new() -> Self {
+        Self::resume(CHAIN_GENESIS_HASH.to_string())
+    }
+
+    /// Continue an existing chain whose last link is `head` (see
+    /// [`FileSink::resume_chain_head`]).
+    #[must_use]
+    pub fn resume(head: String) -> Self {
         Self {
-            head: Mutex::new(CHAIN_GENESIS_HASH.to_string()),
+            head: Mutex::new(head),
         }
     }
 
@@ -624,9 +709,16 @@ impl AuditSigner {
     /// The hash chain starts at [`CHAIN_GENESIS_HASH`].
     #[must_use]
     pub fn new(signing_key: ed25519_dalek::SigningKey) -> Self {
+        Self::with_chain_head(signing_key, CHAIN_GENESIS_HASH.to_string())
+    }
+
+    /// Create a signer that continues an existing chain whose last link is
+    /// `head`.
+    #[must_use]
+    pub fn with_chain_head(signing_key: ed25519_dalek::SigningKey, head: String) -> Self {
         Self {
             signing_key,
-            chain: AuditChain::new(),
+            chain: AuditChain::resume(head),
         }
     }
 
@@ -708,9 +800,15 @@ pub struct ChainingAuditSink {
 impl ChainingAuditSink {
     #[must_use]
     pub fn new(inner: Box<dyn AuditSink>) -> Self {
+        Self::with_chain_head(inner, CHAIN_GENESIS_HASH.to_string())
+    }
+
+    /// Continue an existing chain whose last link is `head`.
+    #[must_use]
+    pub fn with_chain_head(inner: Box<dyn AuditSink>, head: String) -> Self {
         Self {
             inner,
-            chain: AuditChain::new(),
+            chain: AuditChain::resume(head),
         }
     }
 
@@ -1377,5 +1475,26 @@ mod tests {
         assert_eq!(captured.len(), 1);
         assert!(captured[0].signature.is_some());
         assert!(AuditSigner::verify_event(&captured[0], &vk));
+    }
+
+    #[tokio::test]
+    async fn resume_reads_the_last_event_across_read_chunks() {
+        let path = std::env::temp_dir().join(format!(
+            "keyrack-audit-tail-{}-{:?}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let sink = ChainingAuditSink::new(Box::new(FileSink::new(&path)));
+        // Enough events that the log is several 64 KiB read chunks long.
+        for i in 0..600 {
+            sink.emit(&sample_event(&format!("k{i}"))).await.unwrap();
+        }
+        let head = sink.chain_head();
+        assert!(std::fs::metadata(&path).unwrap().len() > 3 * 64 * 1024);
+        assert_eq!(FileSink::new(&path).resume_chain_head().unwrap(), head);
+        let _ = std::fs::remove_file(&path);
     }
 }
