@@ -506,22 +506,136 @@ impl FileSink {
     pub fn new(path: impl Into<std::path::PathBuf>) -> Self {
         Self { path: path.into() }
     }
+
+    /// The chain head a new process must continue from when it appends to
+    /// this file: [`chain_link`] of the last event already in the file, or
+    /// [`CHAIN_GENESIS_HASH`] when the file is missing or holds no events.
+    ///
+    /// Restarting the chain at genesis on every start would make a log that
+    /// spans a restart fail verification, and would let a whole run be cut
+    /// out without breaking a link. Resuming from the file keeps one chain
+    /// across every run that writes to it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read, when it does not end with a line
+    /// feed (a record is only complete once [`FileSink`] has written its
+    /// terminating line feed, so an unterminated tail is an interrupted
+    /// write), or when its last non-empty line is not an audit event. The
+    /// service refuses to start rather than silently begin a second chain or
+    /// append onto a partial record; the operator inspects the log and moves
+    /// it aside if needed.
+    pub fn resume_chain_head(&self) -> crate::error::Result<String> {
+        if ends_unterminated(&self.path).map_err(|e| {
+            crate::error::KeyRackError::Other(format!(
+                "cannot read audit log {} to resume its hash chain: {e}",
+                self.path.display()
+            ))
+        })? {
+            return Err(crate::error::KeyRackError::Other(format!(
+                "audit log {} does not end with a line feed, so its last record was not \
+                 completely written; refusing to append to it. Verify the log with \
+                 `keyrack audit verify`, and move it aside if its tail is damaged",
+                self.path.display()
+            )));
+        }
+        let Some(line) = last_non_empty_line(&self.path).map_err(|e| {
+            crate::error::KeyRackError::Other(format!(
+                "cannot read audit log {} to resume its hash chain: {e}",
+                self.path.display()
+            ))
+        })?
+        else {
+            return Ok(CHAIN_GENESIS_HASH.to_string());
+        };
+        let event: AuditEvent = serde_json::from_str(&line).map_err(|e| {
+            crate::error::KeyRackError::Other(format!(
+                "the last line of audit log {} is not an audit event ({e}); refusing to start a \
+                 new hash chain on top of it. Verify the log with `keyrack audit verify`, and \
+                 move it aside if its tail is damaged",
+                self.path.display()
+            ))
+        })?;
+        Ok(chain_link(&event))
+    }
+}
+
+/// Whether `path` is non-empty and its last byte is not a line feed.
+/// `Ok(false)` when the file does not exist or is empty.
+fn ends_unterminated(path: &std::path::Path) -> std::io::Result<bool> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    if file.metadata()?.len() == 0 {
+        return Ok(false);
+    }
+    let mut last = [0u8; 1];
+    file.seek(SeekFrom::End(-1))?;
+    file.read_exact(&mut last)?;
+    Ok(last[0] != b'\n')
+}
+
+/// The last non-empty line of `path`, read from the end of the file so that a
+/// large log is not read whole. `Ok(None)` when the file does not exist or has
+/// no non-empty line.
+fn last_non_empty_line(path: &std::path::Path) -> std::io::Result<Option<String>> {
+    use std::io::{Read, Seek, SeekFrom};
+    const CHUNK: u64 = 64 * 1024;
+
+    let mut file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let len = file.metadata()?.len();
+    let mut end = len;
+    let mut tail: Vec<u8> = Vec::new();
+    loop {
+        // Trailing newlines and blank lines are skipped before looking for
+        // the line's start.
+        while tail.last().is_some_and(|b| *b == b'\n' || *b == b'\r') {
+            tail.pop();
+        }
+        if let Some(pos) = tail.iter().rposition(|b| *b == b'\n') {
+            let line = String::from_utf8_lossy(&tail[pos + 1..]).into_owned();
+            return Ok(Some(line));
+        }
+        if end == 0 {
+            return Ok(if tail.is_empty() {
+                None
+            } else {
+                Some(String::from_utf8_lossy(&tail).into_owned())
+            });
+        }
+        let start = end.saturating_sub(CHUNK);
+        let mut chunk = vec![0u8; usize::try_from(end - start).unwrap_or(0)];
+        file.seek(SeekFrom::Start(start))?;
+        file.read_exact(&mut chunk)?;
+        chunk.extend_from_slice(&tail);
+        tail = chunk;
+        end = start;
+    }
 }
 
 #[async_trait]
 impl AuditSink for FileSink {
     async fn emit(&self, event: &AuditEvent) -> crate::error::Result<()> {
         use std::io::Write;
-        let json = serde_json::to_vec(event)
+        let mut record = serde_json::to_vec(event)
             .map_err(|e| crate::error::KeyRackError::Other(e.to_string()))?;
+        // One buffer, one append: the record and its terminating line feed
+        // are written together, and resume treats a record as complete only
+        // once that line feed is present.
+        record.push(b'\n');
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&self.path)
             .map_err(|e| crate::error::KeyRackError::Other(e.to_string()))?;
-        file.write_all(&json)
-            .map_err(|e| crate::error::KeyRackError::Other(e.to_string()))?;
-        file.write_all(b"\n")
+        file.write_all(&record)
             .map_err(|e| crate::error::KeyRackError::Other(e.to_string()))?;
         Ok(())
     }
@@ -575,8 +689,15 @@ impl AuditChain {
     /// Start a fresh chain at [`CHAIN_GENESIS_HASH`].
     #[must_use]
     pub fn new() -> Self {
+        Self::resume(CHAIN_GENESIS_HASH.to_string())
+    }
+
+    /// Continue an existing chain whose last link is `head` (see
+    /// [`FileSink::resume_chain_head`]).
+    #[must_use]
+    pub fn resume(head: String) -> Self {
         Self {
-            head: Mutex::new(CHAIN_GENESIS_HASH.to_string()),
+            head: Mutex::new(head),
         }
     }
 
@@ -624,9 +745,16 @@ impl AuditSigner {
     /// The hash chain starts at [`CHAIN_GENESIS_HASH`].
     #[must_use]
     pub fn new(signing_key: ed25519_dalek::SigningKey) -> Self {
+        Self::with_chain_head(signing_key, CHAIN_GENESIS_HASH.to_string())
+    }
+
+    /// Create a signer that continues an existing chain whose last link is
+    /// `head`.
+    #[must_use]
+    pub fn with_chain_head(signing_key: ed25519_dalek::SigningKey, head: String) -> Self {
         Self {
             signing_key,
-            chain: AuditChain::new(),
+            chain: AuditChain::resume(head),
         }
     }
 
@@ -708,9 +836,15 @@ pub struct ChainingAuditSink {
 impl ChainingAuditSink {
     #[must_use]
     pub fn new(inner: Box<dyn AuditSink>) -> Self {
+        Self::with_chain_head(inner, CHAIN_GENESIS_HASH.to_string())
+    }
+
+    /// Continue an existing chain whose last link is `head`.
+    #[must_use]
+    pub fn with_chain_head(inner: Box<dyn AuditSink>, head: String) -> Self {
         Self {
             inner,
-            chain: AuditChain::new(),
+            chain: AuditChain::resume(head),
         }
     }
 
@@ -1377,5 +1511,57 @@ mod tests {
         assert_eq!(captured.len(), 1);
         assert!(captured[0].signature.is_some());
         assert!(AuditSigner::verify_event(&captured[0], &vk));
+    }
+
+    #[tokio::test]
+    async fn resume_reads_the_last_event_across_read_chunks() {
+        let path = std::env::temp_dir().join(format!(
+            "keyrack-audit-tail-{}-{:?}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let sink = ChainingAuditSink::new(Box::new(FileSink::new(&path)));
+        // Enough events that the log is several 64 KiB read chunks long.
+        for i in 0..600 {
+            sink.emit(&sample_event(&format!("k{i}"))).await.unwrap();
+        }
+        let head = sink.chain_head();
+        assert!(std::fs::metadata(&path).unwrap().len() > 3 * 64 * 1024);
+        assert_eq!(FileSink::new(&path).resume_chain_head().unwrap(), head);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A record is complete only with its line feed. A log whose final record
+    /// lost its line feed (an interrupted write) must not be resumed: the next
+    /// append would join two records on one line.
+    #[tokio::test]
+    async fn resume_refuses_a_final_record_without_its_line_feed() {
+        let path = std::env::temp_dir().join(format!(
+            "keyrack-audit-unterminated-{}-{:?}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let sink = ChainingAuditSink::new(Box::new(FileSink::new(&path)));
+        sink.emit(&sample_event("k0")).await.unwrap();
+        sink.emit(&sample_event("k1")).await.unwrap();
+        let complete = std::fs::read(&path).unwrap();
+        assert_eq!(complete.last(), Some(&b'\n'));
+        assert_eq!(String::from_utf8_lossy(&complete).lines().count(), 2);
+        assert!(FileSink::new(&path).resume_chain_head().is_ok());
+
+        // Drop only the final line feed: the last JSON record is intact.
+        std::fs::write(&path, &complete[..complete.len() - 1]).unwrap();
+        let err = FileSink::new(&path).resume_chain_head().unwrap_err();
+        assert!(
+            err.to_string().contains("does not end with a line feed"),
+            "{err}"
+        );
+        let _ = std::fs::remove_file(&path);
     }
 }

@@ -497,6 +497,25 @@ fn provider_class_str(class: keyrack_core::key::ProviderClass) -> &'static str {
     }
 }
 
+/// Create `path` holding `bytes`, readable and writable by the owner only.
+///
+/// The audit signing seed is a private key. On Unix the file is created with
+/// mode 0600 from the start, so there is no window in which it is readable
+/// under the process umask; an existing file is never overwritten here.
+fn write_private_key_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
 /// Build the audit sink (stdout/file/NATS) with a BLAKE3 hash chain always
 /// maintained, and Ed25519 signatures on top when signing is enabled.
 ///
@@ -509,9 +528,20 @@ async fn build_audit_sink(
 ) -> Result<Arc<dyn keyrack_core::audit::AuditSink>, Box<dyn std::error::Error>> {
     use keyrack_service::config::AuditConfig;
 
+    // A file log is read back at start so the chain continues across
+    // restarts. Stdout and NATS cannot be read back: each process run starts
+    // a new chain at genesis there (documented in docs/OPERATOR.md).
+    let mut chain_head = keyrack_core::audit::CHAIN_GENESIS_HASH.to_string();
     let base_sink: Box<dyn keyrack_core::audit::AuditSink> = match &config.audit {
         AuditConfig::Stdout => Box::new(keyrack_core::audit::StdoutSink),
-        AuditConfig::File { path } => Box::new(keyrack_core::audit::FileSink::new(path)),
+        AuditConfig::File { path } => {
+            let sink = keyrack_core::audit::FileSink::new(path);
+            chain_head = sink.resume_chain_head()?;
+            if chain_head != keyrack_core::audit::CHAIN_GENESIS_HASH {
+                tracing::info!(%path, head = %chain_head, "resuming the audit hash chain from the existing log");
+            }
+            Box::new(sink)
+        }
         AuditConfig::Nats { url } => {
             let mut sink = keyrack_nats::NatsAuditSink::connect(url).await?;
             if let Some(nats_cfg) = &config.nats_notify {
@@ -527,9 +557,9 @@ async fn build_audit_sink(
              set sign_audit_events: true to add Ed25519 authenticity. Verify with \
              `keyrack-cli audit verify <log>`"
         );
-        return Ok(Arc::new(keyrack_core::audit::ChainingAuditSink::new(
-            base_sink,
-        )));
+        return Ok(Arc::new(
+            keyrack_core::audit::ChainingAuditSink::with_chain_head(base_sink, chain_head),
+        ));
     }
 
     // `ServiceConfig::validate` has already rejected signing with neither a
@@ -555,7 +585,7 @@ async fn build_audit_sink(
             if let Some(parent) = key_path.parent() {
                 std::fs::create_dir_all(parent).ok();
             }
-            std::fs::write(key_path, key.to_bytes()).map_err(
+            write_private_key_file(key_path, &key.to_bytes()).map_err(
                 |e| -> Box<dyn std::error::Error> {
                     format!("failed to persist audit signing key to {path}: {e}").into()
                 },
@@ -563,7 +593,7 @@ async fn build_audit_sink(
             tracing::info!(%path, "generated and persisted new audit signing key");
             key
         };
-        keyrack_core::audit::AuditSigner::new(signing_key)
+        keyrack_core::audit::AuditSigner::with_chain_head(signing_key, chain_head)
     } else {
         tracing::warn!(
             "SECURITY: audit_signing_key_ephemeral is set — the audit signing key is \
@@ -571,7 +601,10 @@ async fn build_audit_sink(
              is permanently unverifiable. Set audit_signing_key_path for any deployment \
              whose audit trail has to be provable."
         );
-        keyrack_core::audit::AuditSigner::generate()
+        keyrack_core::audit::AuditSigner::with_chain_head(
+            ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng),
+            chain_head,
+        )
     };
     let vk = signer.verifying_key();
     let vk_hex: String = vk.as_bytes().iter().fold(String::new(), |mut acc, b| {
@@ -914,5 +947,42 @@ mod delegated_mtls_startup_tests {
         )
         .unwrap_err();
         assert!(err.contains("exactly the same PEM material"));
+    }
+}
+
+#[cfg(test)]
+mod audit_signing_key_file_tests {
+    use super::write_private_key_file;
+
+    #[test]
+    fn the_signing_seed_is_created_owner_only_and_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!(
+            "keyrack-seed-{}-{:?}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("audit-signing.key");
+
+        write_private_key_file(&path, &[1u8; 32]).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), vec![1u8; 32]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(
+                mode, 0o600,
+                "the seed must not be readable by group or others"
+            );
+        }
+        assert!(
+            write_private_key_file(&path, &[2u8; 32]).is_err(),
+            "an existing seed must never be overwritten"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), vec![1u8; 32]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
