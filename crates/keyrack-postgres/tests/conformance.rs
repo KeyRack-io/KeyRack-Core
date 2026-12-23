@@ -79,16 +79,16 @@ async fn destruction_claim_survives_reconnect_and_completion_rollback() {
     drop(recovered);
     let name = format!("destruction_failure_{}", uuid::Uuid::new_v4().simple());
     let function = format!("{name}_fn");
-    sqlx::query(&format!("CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected destruction completion failure'; END; $$"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected destruction completion failure'; END; $$")))
         .execute(&pool).await.unwrap();
-    sqlx::query(&format!("CREATE TRIGGER {name} BEFORE UPDATE OF completed ON kr_destruction_journal FOR EACH ROW WHEN (NEW.operation_id = '{}') EXECUTE FUNCTION {function}()", claim.operation()))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER {name} BEFORE UPDATE OF completed ON kr_destruction_journal FOR EACH ROW WHEN (NEW.operation_id = '{}') EXECUTE FUNCTION {function}()", claim.operation())))
         .execute(&pool).await.unwrap();
     let result = reopened.complete_destruction(claim).await;
-    sqlx::query(&format!("DROP TRIGGER {name} ON kr_destruction_journal"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP TRIGGER {name} ON kr_destruction_journal")))
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query(&format!("DROP FUNCTION {function}()"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP FUNCTION {function}()")))
         .execute(&pool)
         .await
         .unwrap();
@@ -165,19 +165,19 @@ mod creation_postgres {
         let trigger = format!("kr_test_fail_{}", Uuid::new_v4().simple());
         let function = format!("{trigger}_fn");
         let mut installation = pool.begin().await.unwrap();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ \
              BEGIN RAISE EXCEPTION 'keyrack injected publication failure'; END; $$"
-        ))
+        )))
         .execute(&mut *installation)
         .await
         .unwrap();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE TRIGGER {trigger} BEFORE UPDATE OF phase ON kr_creation_journal \
              FOR EACH ROW WHEN (NEW.operation_id = '{}' AND NEW.phase = 'committed') \
              EXECUTE FUNCTION {function}()",
             request.operation
-        ))
+        )))
         .execute(&mut *installation)
         .await
         .unwrap();
@@ -190,11 +190,11 @@ mod creation_postgres {
         // Remove only owned test objects before asserting the captured result,
         // including when publication unexpectedly succeeds or fails elsewhere.
         let mut cleanup = pool.begin().await.unwrap();
-        sqlx::query(&format!("DROP TRIGGER {trigger} ON kr_creation_journal"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP TRIGGER {trigger} ON kr_creation_journal")))
             .execute(&mut *cleanup)
             .await
             .unwrap();
-        sqlx::query(&format!("DROP FUNCTION {function}()"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP FUNCTION {function}()")))
             .execute(&mut *cleanup)
             .await
             .unwrap();
@@ -484,19 +484,19 @@ mod migration_postgres {
             .unwrap();
         let trigger = format!("kr_migration_fail_{}", Uuid::new_v4().simple());
         let function = format!("{trigger}_fn");
-        sqlx::query(&format!("CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected migration commit failure'; END; $$")).execute(&pool).await.unwrap();
-        sqlx::query(&format!("CREATE TRIGGER {trigger} BEFORE UPDATE ON kr_migration_journal FOR EACH ROW WHEN (NEW.operation_id='{}' AND NEW.committed) EXECUTE FUNCTION {function}()",request.operation)).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected migration commit failure'; END; $$"))).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER {trigger} BEFORE UPDATE ON kr_migration_journal FOR EACH ROW WHEN (NEW.operation_id='{}' AND NEW.committed) EXECUTE FUNCTION {function}()",request.operation))).execute(&pool).await.unwrap();
         let result = third
             .commit_migration(
                 request.operation,
                 test_owner(&third, request.operation).await,
             )
             .await;
-        sqlx::query(&format!("DROP TRIGGER {trigger} ON kr_migration_journal"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP TRIGGER {trigger} ON kr_migration_journal")))
             .execute(&pool)
             .await
             .unwrap();
-        sqlx::query(&format!("DROP FUNCTION {function}()"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP FUNCTION {function}()")))
             .execute(&pool)
             .await
             .unwrap();
