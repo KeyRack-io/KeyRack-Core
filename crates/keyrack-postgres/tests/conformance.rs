@@ -84,10 +84,12 @@ async fn destruction_claim_survives_reconnect_and_completion_rollback() {
     sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER {name} BEFORE UPDATE OF completed ON kr_destruction_journal FOR EACH ROW WHEN (NEW.operation_id = '{}') EXECUTE FUNCTION {function}()", claim.operation())))
         .execute(&pool).await.unwrap();
     let result = reopened.complete_destruction(claim).await;
-    sqlx::query(sqlx::AssertSqlSafe(format!("DROP TRIGGER {name} ON kr_destruction_journal")))
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP TRIGGER {name} ON kr_destruction_journal"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(sqlx::AssertSqlSafe(format!("DROP FUNCTION {function}()")))
         .execute(&pool)
         .await
@@ -190,10 +192,12 @@ mod creation_postgres {
         // Remove only owned test objects before asserting the captured result,
         // including when publication unexpectedly succeeds or fails elsewhere.
         let mut cleanup = pool.begin().await.unwrap();
-        sqlx::query(sqlx::AssertSqlSafe(format!("DROP TRIGGER {trigger} ON kr_creation_journal")))
-            .execute(&mut *cleanup)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DROP TRIGGER {trigger} ON kr_creation_journal"
+        )))
+        .execute(&mut *cleanup)
+        .await
+        .unwrap();
         sqlx::query(sqlx::AssertSqlSafe(format!("DROP FUNCTION {function}()")))
             .execute(&mut *cleanup)
             .await
@@ -492,10 +496,12 @@ mod migration_postgres {
                 test_owner(&third, request.operation).await,
             )
             .await;
-        sqlx::query(sqlx::AssertSqlSafe(format!("DROP TRIGGER {trigger} ON kr_migration_journal")))
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DROP TRIGGER {trigger} ON kr_migration_journal"
+        )))
+        .execute(&pool)
+        .await
+        .unwrap();
         sqlx::query(sqlx::AssertSqlSafe(format!("DROP FUNCTION {function}()")))
             .execute(&pool)
             .await
