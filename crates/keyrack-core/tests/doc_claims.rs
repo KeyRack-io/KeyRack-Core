@@ -366,7 +366,7 @@ fn keyless_audit_claims_state_their_bounds() {
 /// authorization, audit or the PDP together with "every operation", "every
 /// RPC", "every request", "every handler" or "every call" is rejected. A
 /// sentence about bypassing authorization (`always_allow`) is not a coverage
-/// claim. Input is already lower-cased.
+/// claim. Input is one sentence from [`sentences`], already lower-cased.
 fn covers_every_operation(line: &str) -> bool {
     const SUBJECTS: &[&str] = &["authoriz", "audit", "pdp"];
     const TARGETS: &[&str] = &["operation", "rpc", "request", "handler", "call"];
@@ -381,6 +381,54 @@ fn covers_every_operation(line: &str) -> bool {
             .unwrap_or(rest);
         TARGETS.iter().any(|t| rest.starts_with(t))
     })
+}
+
+/// Sentences of a lower-cased document, each with the 1-based line it starts
+/// on. Line wraps inside a paragraph are joined, so a sentence that wraps is
+/// checked whole. A sentence ends at `.`, `!`, `?` or `;` followed by
+/// whitespace, at a blank line, at a table-cell border (`|`) and at the start
+/// of a list item, so separate table cells and bullets are never joined.
+fn sentences(text: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut start = 0usize;
+    let flush = |current: &mut String, start: usize, out: &mut Vec<(usize, String)>| {
+        let sentence = current.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !sentence.is_empty() {
+            out.push((start, sentence));
+        }
+        current.clear();
+    };
+    for (idx, line) in text.lines().enumerate() {
+        let trimmed = line.trim_start();
+        let list_item = trimmed.starts_with("- ")
+            || trimmed.starts_with("+ ")
+            || trimmed
+                .split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        if trimmed.is_empty() || list_item {
+            flush(&mut current, start, &mut out);
+        }
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if current.trim().is_empty() {
+                start = idx + 1;
+            }
+            if c == '|' {
+                flush(&mut current, start, &mut out);
+                continue;
+            }
+            current.push(c);
+            if matches!(c, '.' | '!' | '?' | ';')
+                && !matches!(chars.peek(), Some(n) if !n.is_whitespace())
+            {
+                flush(&mut current, start, &mut out);
+            }
+        }
+        current.push(' ');
+    }
+    flush(&mut current, start, &mut out);
+    out
 }
 
 /// Release copy is scanned in the public repo and, when requested, the actual
@@ -439,15 +487,17 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
                 violations.push(format!("{code}: {}", path.display()));
             }
         }
-        for (line, value) in text.lines().enumerate() {
-            if covers_every_operation(value) {
+        for (line, sentence) in sentences(&text) {
+            if covers_every_operation(&sentence) {
                 violations.push(format!(
                     "EVERY_OPERATION: {}:{} says authorization or audit covers every \
                      operation, RPC, request, handler or call; scope it to key operations",
                     path.display(),
-                    line + 1
+                    line
                 ));
             }
+        }
+        for (line, value) in text.lines().enumerate() {
             if (value.contains("ghz") || value.contains("k6"))
                 && !(value.contains("planned") || value.contains("proposed"))
             {
@@ -485,9 +535,17 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
     );
 }
 
-/// `AGENTS.md` 4.1: a demo the README lists is a claim that it works, so every
-/// directory under `demos/` is either run by `scripts/run-demos-ci.sh` or
-/// marked in the README, in the section that links it, as not run in CI.
+/// Whether `text` says a demo is not run in CI.
+fn says_not_in_ci(text: &str) -> bool {
+    text.contains("ci does not run") || text.contains("not run in ci")
+}
+
+/// A demo the README lists is a claim that it works, so every directory under
+/// `demos/` is either run by `scripts/run-demos-ci.sh` or marked as not run in
+/// CI next to its own README entry: on the line that links it, or in the
+/// paragraph directly before a table whose demo links are all outside
+/// `ALL_DEMOS`. A marker elsewhere in the section does not cover a demo listed
+/// among the CI-run ones.
 #[test]
 fn demos_run_in_ci_or_are_marked() {
     let root = repo_root();
@@ -515,12 +573,42 @@ fn demos_run_in_ci_or_are_marked() {
         if listed.contains(&demo.as_str()) {
             continue;
         }
-        let link = format!("demos/{}", demo.to_lowercase());
+        let link = format!("demos/{}/", demo.to_lowercase());
         let marked = lines.iter().enumerate().any(|(i, line)| {
-            line.contains(&link) && {
-                let section = enclosing_section(&lines, &levels, i);
-                section.contains("ci does not run") || section.contains("not run in ci")
+            if !line.contains(&link) {
+                return false;
             }
+            if says_not_in_ci(line) {
+                return true;
+            }
+            if !line.trim_start().starts_with('|') {
+                return false;
+            }
+            // The table block holding this row, and the paragraph before it.
+            let top = (0..=i)
+                .rev()
+                .take_while(|j| lines[*j].trim_start().starts_with('|'))
+                .last()
+                .unwrap_or(i);
+            let bottom = (i..lines.len())
+                .take_while(|j| lines[*j].trim_start().starts_with('|'))
+                .last()
+                .unwrap_or(i);
+            let only_unlisted = lines[top..=bottom].iter().all(|row| {
+                !listed
+                    .iter()
+                    .any(|ci| row.contains(&format!("demos/{}/", ci.to_lowercase())))
+            });
+            let mut j = top;
+            while j > 0 && lines[j - 1].trim().is_empty() {
+                j -= 1;
+            }
+            let mut paragraph = Vec::new();
+            while j > 0 && !lines[j - 1].trim().is_empty() && levels[j - 1].is_none() {
+                j -= 1;
+                paragraph.push(lines[j]);
+            }
+            only_unlisted && says_not_in_ci(&paragraph.join(" "))
         });
         if !marked {
             unmarked.push(demo);

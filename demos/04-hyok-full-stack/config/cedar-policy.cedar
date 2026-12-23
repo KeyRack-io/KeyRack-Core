@@ -7,8 +7,9 @@
 //   - Principal UIDs come from the JWT `sub` claim
 //   - Resource UIDs are the key LID assigned by KeyRack
 //
-// In this demo, only tenant-a-admin is granted access. Any other
-// principal (e.g. tenant-b-admin) receives an implicit deny because it
+// In this demo, two named principals are permitted: tenant-a-admin and
+// tenant-b-admin, each on any action and any resource. Any other principal
+// (the demo uses tenant-b-intruder) receives an implicit deny because it
 // has no permit at all. That shows default-deny, not tenant isolation:
 // no rule here compares a principal's tenant with a key's tenant.
 //
@@ -25,10 +26,8 @@ permit(
   resource
 );
 
-// Tenant B's admin can perform any action on any resource
-// (only their own keys exist under their identity — cross-tenant
-// access is prevented by the fact that only the key creator's
-// principal is permitted in production attribute policies)
+// Tenant B's admin can perform any action on any resource, including
+// tenant A's keys: this policy does not separate tenants.
 permit(
   principal == KeyRack::Principal::"tenant-b-admin",
   action,
