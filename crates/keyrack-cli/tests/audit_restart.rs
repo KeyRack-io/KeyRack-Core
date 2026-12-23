@@ -228,13 +228,23 @@ fn a_damaged_last_line_refuses_to_resume_the_chain() {
     let dir = TempDir::new("torn");
     let log = dir.path("audit.jsonl");
     run(&log, None, &["k1"]);
-    let mut text = std::fs::read_to_string(&log).unwrap();
-    text.push_str("{\"event_id\":\"torn"); // a write cut short by a crash
-    std::fs::write(&log, text).unwrap();
+    let intact = std::fs::read_to_string(&log).unwrap();
 
+    // A write cut short by a crash: no terminating line feed.
+    std::fs::write(&log, format!("{intact}{{\"event_id\":\"torn")).unwrap();
     let err = FileSink::new(&log)
         .resume_chain_head()
         .expect_err("a torn tail must not silently start a new chain");
+    assert!(
+        err.to_string().contains("does not end with a line feed"),
+        "unexpected error: {err}"
+    );
+
+    // A terminated last line that is not an audit event.
+    std::fs::write(&log, format!("{intact}{{\"event_id\":\"torn\n")).unwrap();
+    let err = FileSink::new(&log)
+        .resume_chain_head()
+        .expect_err("a damaged last line must not silently start a new chain");
     assert!(
         err.to_string()
             .contains("refusing to start a new hash chain"),
