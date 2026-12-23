@@ -30,7 +30,6 @@
 //! `secret_access` audit event.
 //!
 //! Errors carry only the reference path + allowlist root — never PIN bytes.
-//! See `keyrack-internal/docs/architecture/adr-0001-hsm-pin-custody.md`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -29,7 +29,7 @@ PRs and on the release tag.
    ```bash
    git tag -a vX.Y.Z -m "KeyRack X.Y.Z — <summary>"
    git push origin main
-   git push origin vX.Y.Z      # use `pgit push` in this environment
+   git push origin vX.Y.Z
    ```
 4. `release.yml` runs the E2E suite again as the gate, then promotes the existing
    main-commit multi-arch image to `ghcr.io/keyrack-io/keyrack-core:X.Y.Z`
@@ -82,5 +82,5 @@ scripts contain real assertions, and runs a single software-only canary
 - **Manual validation** any time: run `e2e.yml` via *Actions → E2E demos → Run
   workflow*, or locally with `./scripts/run-demos-ci.sh` (optionally a subset,
   e.g. `./scripts/run-demos-ci.sh 10-mtls-identity`).
-- Commercial shims (`keyrack-commercial`) that vendor the proto must be
-  recompiled against any proto change before the release tag.
+- Downstream projects that vendor the proto must be recompiled against any
+  proto change before the release tag.

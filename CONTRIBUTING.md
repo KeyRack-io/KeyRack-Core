@@ -89,7 +89,7 @@ Each crate under `crates/` has a focused responsibility:
 - Follow existing patterns in the codebase
 - Use `#[must_use]` on builder methods and pure functions
 - Wrap sensitive data in `Sensitive<T>` — never log plaintext
-- Every RPC must go through `ops::execute` (PDP + audit enforcement)
+- Every key-operation RPC must go through `ops::execute` (PDP + audit enforcement)
 - No `unsafe` code (workspace-wide `#![forbid(unsafe_code)]`)
 - Comments should explain *why*, not *what*
 

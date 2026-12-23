@@ -203,7 +203,7 @@ async fn main() {
 |---|---|---|
 | AES-256-GCM | `AES_256` | Symmetric encrypt/decrypt |
 | Ed25519 | `ED25519` | Signing |
-| ECDSA P-256 | `ECDSA_P256` | Signing (FIPS) |
+| ECDSA P-256 | `ECDSA_P256` | Signing (FIPS 186 algorithm; not a FIPS-validated module) |
 | RSA 2048 | `RSA_2048` | Signing (legacy) |
 | RSA 3072 | `RSA_3072` | Signing |
 | RSA 4096 | `RSA_4096` | Signing |

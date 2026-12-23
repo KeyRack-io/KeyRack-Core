@@ -717,8 +717,9 @@ Notes:
 ## Authorization (PDP)
 
 KeyRack delegates all authorization decisions to an external Policy Decision
-Point. Every operation is checked before execution; the service fails closed
-if the PDP is unreachable.
+Point. Every key operation is checked before execution; the service fails
+closed if the PDP is unreachable. Health, readiness and metrics endpoints are
+not key operations and are not sent to the PDP.
 
 **`pdp:` is mandatory and has no default.** A config without it is a hard
 startup error — the service refuses to serve rather than fall back to
@@ -845,14 +846,16 @@ authn:
   jwks_url: "https://auth.example.com/.well-known/jwks.json"
   issuer: "https://auth.example.com/"          # optional: validate `iss` claim
   audience: "keyrack"                          # optional: extracted for PDP, not enforced at authn layer
-  claims_namespace: "https://keyrack.io/v1"    # optional: prefix for custom claims
+  claims_namespace: "https://keyrack.io/v1/"   # optional: prefix for custom claims
 ```
 
 The `issuer` field, if set, rejects tokens whose `iss` claim does not match.
 The `audience` field is extracted into principal attributes so the PDP can
 enforce audience restrictions — it is not validated at the authn layer.
-The `claims_namespace` lets you scope custom claims (e.g.
-`https://keyrack.io/v1/tenant_id`).
+The `claims_namespace` lets you scope custom claims. KeyRack strips the
+prefix exactly as written, so with `https://keyrack.io/v1/` the claim
+`https://keyrack.io/v1/tenant_id` becomes the attribute `tenant_id`. Without
+the trailing slash it would become `/tenant_id`.
 
 ### mTLS-bound forwarded identity
 

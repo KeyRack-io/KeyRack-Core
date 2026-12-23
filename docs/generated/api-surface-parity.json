@@ -27,7 +27,7 @@
     "crates/keyrack-service/src/readiness.rs": "209c3cac115499b32969c7f293a26b43fa979a4342f636e0e28153a55fce998b",
     "crates/keyrack-service/src/rest.rs": "64a7cc0b3c796f289299e853429b6eb5bfd0461fb95a62e6a5a931b4643031df",
     "crates/keyrack-service/src/routing.rs": "cf5b26a7c76f34cb7549bdcf8bf85d9432b33cba9645a0ad33f6e79dd4792b58",
-    "crates/keyrack-service/src/secret_ref.rs": "b2c1fd3847219a265be4d202187637a3d3fa06e2369a7bab1dcbbbfee27544f4",
+    "crates/keyrack-service/src/secret_ref.rs": "d04c577c25612bfad6aed1f3cb204365605ad161080be4b74a30f95ab4949e30",
     "crates/keyrack-service/src/shutdown.rs": "6a0297e6f27fdfc4f478cb2ba6c8e528d67d2fd32bfebdeb15946569662daaa4",
     "crates/keyrack-service/src/state.rs": "de94d20ab3f5acc885a7889448fede7b4b2cc842c964ad6e675e3bf7f12c1725",
     "crates/keyrack-service/src/workers.rs": "9e248adb9e13025300445317597fdba19fe2d4a7e780760b50dd8048c6c13ec9",

@@ -177,7 +177,7 @@ const TRUNCATION_BOUND_MARKERS: &[&str] = &["truncat"];
 
 /// Truncation has to be discussed *as a bound*, which means naming the only
 /// thing that addresses it. Without this, an unrelated mention satisfies the
-/// marker spuriously — `docs/CRYPTO_AND_COMPLIANCE_ANALYSIS.md` discusses TLV
+/// marker spuriously — the former `docs/CRYPTO_AND_COMPLIANCE_ANALYSIS.md` discussed TLV
 /// "truncation attacks" in its LID section, nowhere near an audit claim.
 const TRUNCATION_REMEDY_MARKERS: &[&str] = &["anchor", "witness", "checkpoint"];
 
@@ -186,6 +186,9 @@ const TRUNCATION_REMEDY_MARKERS: &[&str] = &["anchor", "witness", "checkpoint"];
 /// chain being re-derivable, not about what tampering is detectable.
 const CLAIM_SCAN_EXEMPT: &[&str] = &["CHANGELOG.md"];
 
+/// Documentation files the claim controls read. `.html` is included because
+/// `site/index.html` carried claims ("production-ready", a "drop-in" shim)
+/// that no control saw while only Markdown was scanned.
 fn markdown_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -203,7 +206,7 @@ fn markdown_files(dir: &Path, out: &mut Vec<PathBuf>) {
             }
         } else if path
             .extension()
-            .is_some_and(|e| e == "md" || e == "mdx" || e == "astro")
+            .is_some_and(|e| e == "md" || e == "mdx" || e == "astro" || e == "html")
         {
             out.push(path);
         }
@@ -358,6 +361,82 @@ fn keyless_audit_claims_state_their_bounds() {
     );
 }
 
+/// Authorization and audit cover key operations, not every request: health,
+/// readiness and metrics never reach the PDP. A sentence that names
+/// authorization, audit or the PDP together with "every operation", "every
+/// RPC", "every request", "every handler" or "every call" is rejected. A
+/// sentence about bypassing authorization (`always_allow`) is not a coverage
+/// claim, and neither is a negated "not every" / "nor every" (as in "key
+/// operations, not every request"). Input is one sentence from [`sentences`],
+/// already lower-cased.
+fn covers_every_operation(line: &str) -> bool {
+    const SUBJECTS: &[&str] = &["authoriz", "audit", "pdp"];
+    const TARGETS: &[&str] = &["operation", "rpc", "request", "handler", "call"];
+    if !SUBJECTS.iter().any(|s| line.contains(s)) || line.contains("bypass") {
+        return false;
+    }
+    line.match_indices("every ").any(|(at, _)| {
+        let before = line[..at].trim_end();
+        if before.ends_with(" not") || before.ends_with(" nor") || before == "not" {
+            return false;
+        }
+        let rest = &line[at + "every ".len()..];
+        let rest = ["grpc/rest ", "grpc ", "rest "]
+            .iter()
+            .find_map(|p| rest.strip_prefix(p))
+            .unwrap_or(rest);
+        TARGETS.iter().any(|t| rest.starts_with(t))
+    })
+}
+
+/// Sentences of a lower-cased document, each with the 1-based line it starts
+/// on. Line wraps inside a paragraph are joined, so a sentence that wraps is
+/// checked whole. A sentence ends at `.`, `!`, `?` or `;` followed by
+/// whitespace, at a blank line, at a table-cell border (`|`) and at the start
+/// of a list item, so separate table cells and bullets are never joined.
+fn sentences(text: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut start = 0usize;
+    let flush = |current: &mut String, start: usize, out: &mut Vec<(usize, String)>| {
+        let sentence = current.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !sentence.is_empty() {
+            out.push((start, sentence));
+        }
+        current.clear();
+    };
+    for (idx, line) in text.lines().enumerate() {
+        let trimmed = line.trim_start();
+        let list_item = trimmed.starts_with("- ")
+            || trimmed.starts_with("+ ")
+            || trimmed
+                .split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        if trimmed.is_empty() || list_item {
+            flush(&mut current, start, &mut out);
+        }
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if current.trim().is_empty() {
+                start = idx + 1;
+            }
+            if c == '|' {
+                flush(&mut current, start, &mut out);
+                continue;
+            }
+            current.push(c);
+            if matches!(c, '.' | '!' | '?' | ';')
+                && !matches!(chars.peek(), Some(n) if !n.is_whitespace())
+            {
+                flush(&mut current, start, &mut out);
+            }
+        }
+        current.push(' ');
+    }
+    flush(&mut current, start, &mut out);
+    out
+}
+
 /// Release copy is scanned in the public repo and, when requested, the actual
 /// website tree. These controls reject the retired assertions wherever they
 /// recur; they do not establish third-party certification or performance.
@@ -414,6 +493,16 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
                 violations.push(format!("{code}: {}", path.display()));
             }
         }
+        for (line, sentence) in sentences(&text) {
+            if covers_every_operation(&sentence) {
+                violations.push(format!(
+                    "EVERY_OPERATION: {}:{} says authorization or audit covers every \
+                     operation, RPC, request, handler or call; scope it to key operations",
+                    path.display(),
+                    line
+                ));
+            }
+        }
         for (line, value) in text.lines().enumerate() {
             if (value.contains("ghz") || value.contains("k6"))
                 && !(value.contains("planned") || value.contains("proposed"))
@@ -450,4 +539,137 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
         "release claim violation(s):\n{}",
         violations.join("\n")
     );
+}
+
+/// Whether `text` says a demo is not run in CI. Line wraps and repeated
+/// spaces are collapsed first.
+fn says_not_in_ci(text: &str) -> bool {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    text.contains("ci does not run") || text.contains("not run in ci")
+}
+
+/// Whether the README marks the demo whose link is `link` as not run in CI:
+/// on the line that links it, or in the paragraph directly before a table
+/// whose demo links are all outside `listed`. `lines` is the lower-cased
+/// README and `levels` its heading levels.
+fn demo_marked(lines: &[&str], levels: &[Option<usize>], listed: &[&str], link: &str) -> bool {
+    lines.iter().enumerate().any(|(i, line)| {
+        if !line.contains(link) {
+            return false;
+        }
+        if says_not_in_ci(line) {
+            return true;
+        }
+        if !line.trim_start().starts_with('|') {
+            return false;
+        }
+        // The table block holding this row, and the paragraph before it.
+        let top = (0..=i)
+            .rev()
+            .take_while(|j| lines[*j].trim_start().starts_with('|'))
+            .last()
+            .unwrap_or(i);
+        let bottom = (i..lines.len())
+            .take_while(|j| lines[*j].trim_start().starts_with('|'))
+            .last()
+            .unwrap_or(i);
+        let only_unlisted = lines[top..=bottom].iter().all(|row| {
+            !listed
+                .iter()
+                .any(|ci| row.contains(&format!("demos/{}/", ci.to_lowercase())))
+        });
+        let mut end = top;
+        while end > 0 && lines[end - 1].trim().is_empty() {
+            end -= 1;
+        }
+        let mut start = end;
+        while start > 0 && !lines[start - 1].trim().is_empty() && levels[start - 1].is_none() {
+            start -= 1;
+        }
+        // Document order, so a marker wrapped across lines still reads whole.
+        only_unlisted && says_not_in_ci(&lines[start..end].join(" "))
+    })
+}
+
+/// A demo the README lists is a claim that it works, so every directory under
+/// `demos/` is either run by `scripts/run-demos-ci.sh` or marked as not run in
+/// CI next to its own README entry: on the line that links it, or in the
+/// paragraph directly before a table whose demo links are all outside
+/// `ALL_DEMOS`. A marker elsewhere in the section does not cover a demo listed
+/// among the CI-run ones.
+#[test]
+fn demos_run_in_ci_or_are_marked() {
+    let root = repo_root();
+    let script = read(&root.join("scripts/run-demos-ci.sh"));
+    let listed: Vec<&str> = script
+        .lines()
+        .find_map(|line| line.strip_prefix("ALL_DEMOS=("))
+        .and_then(|rest| rest.split(')').next())
+        .expect("ALL_DEMOS=(...) in scripts/run-demos-ci.sh")
+        .split_whitespace()
+        .collect();
+    assert!(!listed.is_empty(), "ALL_DEMOS is empty");
+    let readme = read(&root.join("README.md")).to_lowercase();
+    let lines: Vec<&str> = readme.lines().collect();
+    let levels = heading_levels(&lines);
+    let mut unmarked = Vec::new();
+    let mut entries: Vec<_> = std::fs::read_dir(root.join("demos"))
+        .expect("demos/ directory")
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    entries.sort();
+    for demo in entries {
+        if listed.contains(&demo.as_str()) {
+            continue;
+        }
+        let link = format!("demos/{}/", demo.to_lowercase());
+        let marked = demo_marked(&lines, &levels, &listed, &link);
+        if !marked {
+            unmarked.push(demo);
+        }
+    }
+    assert!(
+        unmarked.is_empty(),
+        "DEMO_NOT_IN_CI: demos/{} not in ALL_DEMOS and not marked in README.md as not run in CI",
+        unmarked.join(", demos/")
+    );
+}
+
+/// Truthful, qualified wording is not a coverage claim; the claim itself is.
+#[test]
+fn every_operation_rule_accepts_qualified_wording() {
+    let claims = |text: &str| {
+        sentences(&text.to_lowercase())
+            .iter()
+            .any(|(_, s)| covers_every_operation(s))
+    };
+    assert!(!claims(
+        "Authorization and audit cover key operations, not every request."
+    ));
+    assert!(!claims("The PDP sees key operations, nor every call."));
+    assert!(!claims(
+        "always_allow bypasses authorization for every request."
+    ));
+    assert!(claims("Every operation is authorized by the PDP."));
+    assert!(claims("Authorization is checked for every\noperation."));
+}
+
+/// A marker wrapped across lines in the paragraph before its table counts; a
+/// demo linked among the CI-run ones does not borrow it.
+#[test]
+fn demo_marker_reads_wrapped_paragraph_in_order() {
+    let readme = "## demos\n\n| [a](demos/a/) | x |\n\nplus one more. it is not in the script, and ci does not\nrun it:\n\n| [b](demos/b/) | y |\n";
+    let lines: Vec<&str> = readme.lines().collect();
+    let levels = heading_levels(&lines);
+    assert!(demo_marked(&lines, &levels, &["a"], "demos/b/"));
+    let mixed = readme.replace(
+        "| [a](demos/a/) | x |",
+        "| [a](demos/a/) | x |\n| [c](demos/c/) | z |",
+    );
+    let lines: Vec<&str> = mixed.lines().collect();
+    let levels = heading_levels(&lines);
+    assert!(!demo_marked(&lines, &levels, &["a"], "demos/c/"));
+    assert!(demo_marked(&lines, &levels, &["a"], "demos/b/"));
 }
