@@ -396,7 +396,7 @@ authorization and audit event emission.
 
 ## Audit Trail
 
-Every operation described above emits an `AuditEvent` with:
+The operations described above emit an `AuditEvent` with:
 
 - Event type (e.g. `KeyRotated`, `RotationPolicyChanged`,
   `RotationJobStateChanged`, `CascadeDisable`)

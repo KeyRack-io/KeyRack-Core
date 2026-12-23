@@ -8,8 +8,9 @@
 //   - Resource UIDs are the key LID assigned by KeyRack
 //
 // In this demo, only tenant-a-admin is granted access. Any other
-// principal (e.g. tenant-b-admin) receives an implicit deny, which
-// demonstrates cross-tenant isolation at the AuthZ layer.
+// principal (e.g. tenant-b-admin) receives an implicit deny because it
+// has no permit at all. That shows default-deny, not tenant isolation:
+// no rule here compares a principal's tenant with a key's tenant.
 //
 // Production note: a real deployment would use attribute-based policies
 // with entity attributes (tenant_id on principal, owner on resource) for

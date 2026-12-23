@@ -162,4 +162,4 @@ async fn main() -> Result<(), keyrack::KeyRackError> {
 | Encryption context | None | AAD-bound, cross-tenant swap prevented |
 | Provider swap | Rewrite crypto layer | Change one constructor |
 | Rotation | Re-encrypt everything offline | `rotate_key()` + re-encryption |
-| Audit | None | Every operation emitted as structured event |
+| Audit | None | Key operations emitted as structured events |

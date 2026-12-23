@@ -72,7 +72,7 @@ Disconnect the HSM and crypto operations against that backend fail immediately. 
 Three deployment patterns:
 
 - **Operator-managed HSM** — central hardware HSM under platform operator control
-- **Tenant-managed HYOK (custody)** — tenant controls the HSM; crypto stays server-side; disconnect is an immediate kill switch
+- **Tenant-managed HYOK (custody)** — tenant controls the HSM; crypto stays server-side; operations that need the tenant's HSM fail while it is unreachable
 - **Tenant-managed HYOK (sovereign)** — tenant controls an exportable-key backend for appliances that require raw key access
 
 ### Cryptographic audit trail

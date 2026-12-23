@@ -99,7 +99,7 @@ rotation tooling. The capability gap is universal.
 **Authorization**
 - External Policy Decision Point (PDP): Cedar, OPA, or any HTTP/gRPC
   PDP
-- Every operation authorized before execution; fail-closed
+- Every key operation authorized before execution; fail-closed
 - Cedar sidecar bundled for simple deployments
 
 **API Surface**
@@ -109,7 +109,7 @@ rotation tooling. The capability gap is universal.
 - TypeScript/WASM: browser and Node.js via wasm-bindgen
 
 **Audit and Observability**
-- Structured audit events for every operation
+- Structured audit events for key operations
 - Prometheus metrics, health endpoints
 - NATS JetStream for event streaming (optional)
 

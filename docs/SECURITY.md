@@ -36,11 +36,11 @@ authn:
 ### Threat categories
 
 1. **Key exfiltration** — Mitigated by HSM isolation; software provider keys live in process memory and are zeroized on drop.
-2. **Unauthorized operations** — Mitigated by PDP authorization on every RPC; fail-closed if PDP is unreachable.
+2. **Unauthorized operations** — Mitigated by PDP authorization on every key operation; fail-closed if PDP is unreachable. Health, readiness and metrics endpoints are not key operations and are not sent to the PDP.
 3. **Privilege escalation** — Mitigated by per-operation authorization; no implicit admin role.
-4. **Audit tampering** — Mitigated by append-only sinks; NATS provides durable, distributed audit distribution.
+4. **Audit tampering** — Mitigated by BLAKE3 hash chaining and optional Ed25519 signing, checked with `keyrack-cli audit verify`. The sinks themselves are not append-only: the file and stdout sinks can be edited by whoever can write them, and NATS provides distribution, not immutability. See the bounds in [Operator guide: audit tamper evidence](OPERATOR.md#audit-tamper-evidence-and-authenticity).
 5. **Timing attacks** — Mitigated by constant-time comparison for authentication tokens (`subtle` crate).
-6. **Ciphertext confusion** — Mitigated by self-describing ciphertext headers (key ID, version, algorithm embedded in ciphertext).
+6. **Ciphertext confusion** — Mitigated by self-describing ciphertext headers (magic number, header version, key ID, key version and encryption-context hash; see `crates/keyrack-core/src/header.rs`). The header does not record the algorithm; it is taken from the key version.
 
 ---
 
@@ -48,9 +48,9 @@ authn:
 
 These invariants are enforced structurally in the codebase, not by convention:
 
-1. **Authorization on every operation** — The `ops::execute` wrapper ensures every gRPC/REST handler passes through PDP authorization before executing. No handler can bypass this.
+1. **Authorization on every key operation** — Key-operation handlers on gRPC and REST go through the `ops::execute` wrapper, which asks the PDP before executing. Health, readiness and metrics endpoints are not key operations and are not sent to the PDP.
 
-2. **Audit on every operation** — The same `ops::execute` wrapper emits an audit event for every operation, including denied requests (`AuthorizationDenied` event type).
+2. **Audit of key operations** — The same `ops::execute` wrapper emits audit events for key operations, including denied requests (`AuthorizationDenied` event type).
 
 3. **Fail-closed on PDP unavailability** — If the PDP cannot be reached, the operation is denied. There is no "allow if PDP is down" mode.
 
@@ -64,7 +64,7 @@ These invariants are enforced structurally in the codebase, not by convention:
 
 8. **Cascade disable** — Disabling a parent key disables all descendants. This is enforced server-side and cannot be circumvented by client-side manipulation.
 
-9. **Unique LIDs** — Every `CreateKey` call generates a unique LID by injecting a UUID into the attribute set before derivation. LID collisions are structurally impossible.
+9. **Unique LIDs** — Every `CreateKey` call injects a random UUID (v4) into the attribute set before BLAKE3 derivation, so two keys get the same LID only if the same UUID is drawn twice or BLAKE3 collides; both are negligible, not impossible.
 
 10. **Constant-time authentication** — Bootstrap token comparison uses `subtle::ConstantTimeEq` to prevent timing side-channel attacks.
 
@@ -117,7 +117,7 @@ The separate binary boundary means: a SigV4-parsing vulnerability in the shim do
 |---|---|---|
 | Symmetric encryption | AES-256-GCM | 12-byte random nonce, 16-byte tag |
 | Signing (default) | Ed25519 | RFC 8032, pure mode |
-| Signing (FIPS) | ECDSA P-256 SHA-256 | FIPS 186-4 |
+| Signing (P-256) | ECDSA P-256 SHA-256 | FIPS 186-4 algorithm; KeyRack is not a FIPS 140-validated module |
 | Signing (legacy) | RSA PKCS#1 v1.5 SHA-256 | 2048–4096 bit keys |
 | LID derivation | BLAKE3 | Keyed with canonicalization version |
 | PII tokenization | BLAKE3 | Keyed with per-tenant salt |

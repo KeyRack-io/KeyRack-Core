@@ -186,6 +186,9 @@ const TRUNCATION_REMEDY_MARKERS: &[&str] = &["anchor", "witness", "checkpoint"];
 /// chain being re-derivable, not about what tampering is detectable.
 const CLAIM_SCAN_EXEMPT: &[&str] = &["CHANGELOG.md"];
 
+/// Documentation files the claim controls read. `.html` is included because
+/// `site/index.html` carried claims ("production-ready", a "drop-in" shim)
+/// that no control saw while only Markdown was scanned.
 fn markdown_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -203,7 +206,7 @@ fn markdown_files(dir: &Path, out: &mut Vec<PathBuf>) {
             }
         } else if path
             .extension()
-            .is_some_and(|e| e == "md" || e == "mdx" || e == "astro")
+            .is_some_and(|e| e == "md" || e == "mdx" || e == "astro" || e == "html")
         {
             out.push(path);
         }
@@ -358,6 +361,28 @@ fn keyless_audit_claims_state_their_bounds() {
     );
 }
 
+/// Authorization and audit cover key operations, not every request: health,
+/// readiness and metrics never reach the PDP. A sentence that names
+/// authorization, audit or the PDP together with "every operation", "every
+/// RPC", "every request", "every handler" or "every call" is rejected. A
+/// sentence about bypassing authorization (`always_allow`) is not a coverage
+/// claim. Input is already lower-cased.
+fn covers_every_operation(line: &str) -> bool {
+    const SUBJECTS: &[&str] = &["authoriz", "audit", "pdp"];
+    const TARGETS: &[&str] = &["operation", "rpc", "request", "handler", "call"];
+    if !SUBJECTS.iter().any(|s| line.contains(s)) || line.contains("bypass") {
+        return false;
+    }
+    line.match_indices("every ").any(|(at, _)| {
+        let rest = &line[at + "every ".len()..];
+        let rest = ["grpc/rest ", "grpc ", "rest "]
+            .iter()
+            .find_map(|p| rest.strip_prefix(p))
+            .unwrap_or(rest);
+        TARGETS.iter().any(|t| rest.starts_with(t))
+    })
+}
+
 /// Release copy is scanned in the public repo and, when requested, the actual
 /// website tree. These controls reject the retired assertions wherever they
 /// recur; they do not establish third-party certification or performance.
@@ -415,6 +440,14 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
             }
         }
         for (line, value) in text.lines().enumerate() {
+            if covers_every_operation(value) {
+                violations.push(format!(
+                    "EVERY_OPERATION: {}:{} says authorization or audit covers every \
+                     operation, RPC, request, handler or call; scope it to key operations",
+                    path.display(),
+                    line + 1
+                ));
+            }
             if (value.contains("ghz") || value.contains("k6"))
                 && !(value.contains("planned") || value.contains("proposed"))
             {
@@ -449,5 +482,53 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
         violations.is_empty(),
         "release claim violation(s):\n{}",
         violations.join("\n")
+    );
+}
+
+/// `AGENTS.md` 4.1: a demo the README lists is a claim that it works, so every
+/// directory under `demos/` is either run by `scripts/run-demos-ci.sh` or
+/// marked in the README, in the section that links it, as not run in CI.
+#[test]
+fn demos_run_in_ci_or_are_marked() {
+    let root = repo_root();
+    let script = read(&root.join("scripts/run-demos-ci.sh"));
+    let listed: Vec<&str> = script
+        .lines()
+        .find_map(|line| line.strip_prefix("ALL_DEMOS=("))
+        .and_then(|rest| rest.split(')').next())
+        .expect("ALL_DEMOS=(...) in scripts/run-demos-ci.sh")
+        .split_whitespace()
+        .collect();
+    assert!(!listed.is_empty(), "ALL_DEMOS is empty");
+    let readme = read(&root.join("README.md")).to_lowercase();
+    let lines: Vec<&str> = readme.lines().collect();
+    let levels = heading_levels(&lines);
+    let mut unmarked = Vec::new();
+    let mut entries: Vec<_> = std::fs::read_dir(root.join("demos"))
+        .expect("demos/ directory")
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    entries.sort();
+    for demo in entries {
+        if listed.contains(&demo.as_str()) {
+            continue;
+        }
+        let link = format!("demos/{}", demo.to_lowercase());
+        let marked = lines.iter().enumerate().any(|(i, line)| {
+            line.contains(&link) && {
+                let section = enclosing_section(&lines, &levels, i);
+                section.contains("ci does not run") || section.contains("not run in ci")
+            }
+        });
+        if !marked {
+            unmarked.push(demo);
+        }
+    }
+    assert!(
+        unmarked.is_empty(),
+        "DEMO_NOT_IN_CI: demos/{} not in ALL_DEMOS and not marked in README.md as not run in CI",
+        unmarked.join(", demos/")
     );
 }

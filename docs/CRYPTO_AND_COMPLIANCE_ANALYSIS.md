@@ -143,8 +143,8 @@ For a KMS, the Security and Confidentiality criteria are primary. Auditors expec
 | Key rotation | Versioned keys, cooperative rotation protocol; rotation policies persist, automatic scheduling not implemented | ✅ Implemented |
 | Key destruction | `destroy_key()` with zeroization; HSM destruction via provider | ✅ Implemented |
 | Key state machine | `creating → enabled ↔ disabled → pending_deletion → destroyed` | ✅ Implemented |
-| Audit trail | Every operation emits audit events via NATS; PDP authorization logged | ✅ Implemented |
-| Access control | PDP authorization on every operation; fail-closed | ✅ Implemented |
+| Audit trail | Key operations emit audit events via NATS; PDP authorization logged | ✅ Implemented |
+| Access control | PDP authorization on every key operation; fail-closed | ✅ Implemented |
 | Encryption standards | AES-256-GCM, Ed25519, ECDSA P-256, RSA 2048–4096 | ✅ Industry-standard |
 | Sensitive data protection | `Sensitive<T>` wrapper with `[REDACTED]` in logs | ✅ Implemented |
 | Identity tag isolation | Identity tags excluded from API responses | ✅ Implemented |
@@ -247,8 +247,8 @@ As of 2026, HIPAA encryption requirements have shifted from "addressable" to **m
 |---|---|---|
 | AES-256 encryption at rest | AES-256-GCM via `CryptoProvider` | ✅ |
 | Key management per SP 800-57 | Full key lifecycle with states aligned to NIST | ✅ (see §2.8) |
-| Audit logging | Every operation audited; PDP decisions logged | ✅ |
-| Access controls | PDP authorization on every operation | ✅ |
+| Audit logging | Key operations audited; PDP decisions logged | ✅ |
+| Access controls | PDP authorization on every key operation | ✅ |
 | Tamper-evident logs | NATS durable delivery; commercial receipt chain signing | ⚠️ Partial (commercial only) |
 | No plaintext in logs | `Sensitive<T>` wrapper enforced | ✅ |
 
@@ -385,7 +385,7 @@ The Encryption Key Management (EKM) PP Module (2023) specifically addresses KMS 
 | FCS_CKM.5 (Key derivation) | LID derivation (BLAKE3); not used for key material derivation | ⚠️ N/A (LID is not key material) |
 | FCS_CKM.6 (Key destruction) | `destroy_key()` with zeroization; HSM destruction | ✅ |
 | FCS_COP.1 (Crypto operations) | AES-256-GCM, Ed25519, ECDSA P-256, RSA | ✅ |
-| FAU_GEN.1 (Audit) | Comprehensive audit on every operation | ✅ |
+| FAU_GEN.1 (Audit) | Audit events for key operations | ✅ |
 | FIA_UAU (Authentication) | PDP authorization; mTLS/bearer auth | ✅ |
 | FDP_ACC (Access control) | PDP-based per-operation authorization | ✅ |
 

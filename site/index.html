@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>KeyRack — Sovereign Key Management Service</title>
-<meta name="description" content="Open-source key lifecycle coordination with pluggable HSM backends. Sovereign, policy-driven, production-ready.">
+<meta name="description" content="Open-source key lifecycle coordination with pluggable HSM backends. Sovereign and policy-driven.">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -169,15 +169,15 @@ footer p{font-size:0.8rem;color:var(--text-muted)}
       </div>
       <div class="value">
         <h3><span class="icon">&#9670;</span> Policy-driven</h3>
-        <p>External authorization via any PDP (Cedar, OPA, etc.). Every operation is authorized and audited.</p>
+        <p>External authorization via any PDP (Cedar, OPA, etc.). Every key operation is authorized; key operations are audited.</p>
       </div>
       <div class="value">
         <h3><span class="icon">&#9670;</span> Hierarchical Keys</h3>
-        <p>KEK-wrapping hierarchy with namespace-scoped rules. Cascade disable across entire key trees.</p>
+        <p>Parent-child keys with namespace-scoped rules. A parent wraps its children one level deep where the provider enables a <code>wrapping:</code> profile. Disabling a parent disables its enabled children.</p>
       </div>
       <div class="value">
-        <h3><span class="icon">&#9670;</span> Production-ready</h3>
-        <p>gRPC + REST APIs, Prometheus metrics, graceful shutdown, PostgreSQL or SQLite storage.</p>
+        <h3><span class="icon">&#9670;</span> Operable</h3>
+        <p>gRPC + REST APIs, Prometheus metrics, graceful shutdown, PostgreSQL or SQLite storage. Hardware HSMs over PKCS#11 are not yet qualified.</p>
       </div>
     </div>
   </div>
@@ -218,12 +218,12 @@ footer p{font-size:0.8rem;color:var(--text-muted)}
   <div class="container">
     <div class="section-label">Key Features</div>
     <h2 class="section-title">Built for real-world KMS</h2>
-    <p class="section-desc">Everything you need to run a production key management service.</p>
+    <p class="section-desc">The parts of a key management service, in one open-source core.</p>
     <div class="features">
       <div class="feature">
         <div class="f-icon">&#x1F332;</div>
         <h3>Hierarchical Key Trees</h3>
-        <p>KEK-wrapping hierarchy with namespace-scoped rules and cascade operations.</p>
+        <p>Parent-child keys with namespace-scoped rules and cascade operations; one level of parent wrapping where the provider enables it.</p>
       </div>
       <div class="feature">
         <div class="f-icon">&#x1F6E1;</div>
@@ -242,13 +242,13 @@ footer p{font-size:0.8rem;color:var(--text-muted)}
       </div>
       <div class="feature">
         <div class="f-icon">&#x2601;</div>
-        <h3>AWS KMS Compatible</h3>
-        <p>Drop-in API shim so existing AWS SDK applications work without code changes.</p>
+        <h3>AWS KMS API (separate)</h3>
+        <p>An AWS KMS compatibility shim exists outside this repository; it is not part of KeyRack Core.</p>
       </div>
       <div class="feature">
         <div class="f-icon">&#x1F310;</div>
-        <h3>Barbican Compatible</h3>
-        <p>OpenStack Barbican API shim for integration with OpenStack environments.</p>
+        <h3>Barbican API (separate)</h3>
+        <p>An OpenStack Barbican compatibility shim exists outside this repository; it is not part of KeyRack Core.</p>
       </div>
     </div>
   </div>
