@@ -41,7 +41,7 @@ is recorded in [the API surface inventory](generated/api-surface-parity.md).
 │           │                 │                                       │
 │   ┌───────▼─────────────────▼───────────────────────────────────┐   │
 │   │                    Operation Layer                           │   │
-│   │  PDP authorization (every operation) → Audit emission       │   │
+│   │  PDP authorization (key operations) → Audit emission        │   │
 │   │  Key state machine → Rotation jobs → Background workers     │   │
 │   └──────────┬──────────────────────────────────┬───────────────┘   │
 │              │                                  │                   │
@@ -288,8 +288,9 @@ point:
   obligations)
 - **PDP is architecturally external by default**: the trust boundary
   between key operations and policy evaluation is explicit
-- **Every operation** passes through PDP before execution. There is no
-  code path that bypasses authorization.
+- **Every key operation** passes through the PDP before execution. Health,
+  readiness and metrics endpoints are not key operations and are not sent
+  to the PDP.
 - **Fail-closed**: if PDP is unavailable, all operations are denied
 
 ### PDP Implementations
@@ -343,7 +344,7 @@ Two idempotent workers run as `tokio::spawn` tasks:
 
 ### Audit Events
 
-Every operation emits a structured `AuditEvent` containing:
+Key operations emit a structured `AuditEvent` containing:
 - `event_type`, `action`, `result` (allowed/denied/error)
 - `principal` (who), `resource` (what key), `timestamp`
 - `encryption_context_hash` (when applicable)
