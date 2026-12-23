@@ -45,16 +45,60 @@ pub enum AuditCommand {
 
         /// Path to the Ed25519 signing key file (exactly 32 raw bytes, same
         /// format the service writes when `audit_signing_key_path` is set).
-        /// Omit to check the hash chain only.
-        #[arg(long)]
+        /// Omit to check the hash chain only. Prefer `--public-key`: a
+        /// verifier should not need the private signing key.
+        #[arg(long, conflicts_with = "public_key")]
         key: Option<PathBuf>,
+
+        /// Path to the Ed25519 verifying (public) key: either 32 raw bytes or
+        /// 64 hexadecimal characters, as logged by the service at startup
+        /// (`verifying_key=...`).
+        #[arg(long)]
+        public_key: Option<PathBuf>,
     },
 }
 
 pub fn run(args: AuditArgs) -> anyhow::Result<()> {
     match args.command {
-        AuditCommand::Verify { log_file, key } => verify(&log_file, key.as_deref()),
+        AuditCommand::Verify {
+            log_file,
+            key,
+            public_key,
+        } => {
+            let verifying_key = match (key, public_key) {
+                (Some(seed), None) => Some(load_verifying_key(&seed)?),
+                (None, Some(public)) => Some(load_public_key(&public)?),
+                (None, None) => None,
+                (Some(_), Some(_)) => anyhow::bail!("give --key or --public-key, not both"),
+            };
+            verify(&log_file, verifying_key)
+        }
     }
+}
+
+fn load_public_key(path: &std::path::Path) -> anyhow::Result<ed25519_dalek::VerifyingKey> {
+    let raw = std::fs::read(path)
+        .map_err(|e| anyhow::anyhow!("cannot read public key file {}: {e}", path.display()))?;
+    let text = String::from_utf8_lossy(&raw);
+    let trimmed = text.trim();
+    let bytes: Vec<u8> = if raw.len() == 32 {
+        raw.clone()
+    } else if trimmed.len() == 64 && trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        (0..64)
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&trimmed[i..i + 2], 16))
+            .collect::<Result<_, _>>()
+            .map_err(|e| anyhow::anyhow!("public key file is not valid hex: {e}"))?
+    } else {
+        anyhow::bail!(
+            "public key file must be 32 raw bytes or 64 hex characters, got {} bytes",
+            raw.len()
+        );
+    };
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&bytes);
+    ed25519_dalek::VerifyingKey::from_bytes(&key)
+        .map_err(|e| anyhow::anyhow!("public key file is not a valid Ed25519 key: {e}"))
 }
 
 fn load_verifying_key(key_path: &std::path::Path) -> anyhow::Result<ed25519_dalek::VerifyingKey> {
@@ -72,11 +116,12 @@ fn load_verifying_key(key_path: &std::path::Path) -> anyhow::Result<ed25519_dale
     Ok(ed25519_dalek::SigningKey::from_bytes(&seed).verifying_key())
 }
 
-fn verify(log_file: &std::path::Path, key_path: Option<&std::path::Path>) -> anyhow::Result<()> {
-    // ── Load the signing key, when one was supplied ────────────────────
+fn verify(
+    log_file: &std::path::Path,
+    verifying_key: Option<ed25519_dalek::VerifyingKey>,
+) -> anyhow::Result<()> {
     // Without a key the chain is still fully checkable: KeyRack chains every
     // event regardless of whether signing is enabled.
-    let verifying_key = key_path.map(load_verifying_key).transpose()?;
 
     // ── Read and verify JSONL ──────────────────────────────────────────
     let file = std::fs::File::open(log_file)

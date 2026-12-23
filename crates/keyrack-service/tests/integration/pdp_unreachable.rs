@@ -1,7 +1,8 @@
 // Copyright 2026 KeyRack Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! An unreachable PDP refuses the operation; it never falls back to allow.
+//! An unreachable PDP refuses the operation on both surfaces (gRPC INTERNAL,
+//! REST 500 `PdpUnavailable`); it never falls back to allow.
 
 use super::*;
 use keyrack_service::pdp_grpc::GrpcPdpClient;
@@ -18,7 +19,7 @@ fn closed_addr() -> std::net::SocketAddr {
 
 async fn assert_refused(pdp: Arc<dyn PolicyDecisionPoint>) {
     let state = build_test_state_with(pdp, Arc::new(CapturingSink::new()));
-    let svc = keyrack_service::grpc::KeyServiceImpl::new(state);
+    let svc = keyrack_service::grpc::KeyServiceImpl::new(state.clone());
 
     let create = svc
         .create_key(Request::new(proto::CreateKeyRequest {
@@ -40,6 +41,52 @@ async fn assert_refused(pdp: Arc<dyn PolicyDecisionPoint>) {
         .await
         .expect_err("Encrypt must be refused while the PDP is unreachable");
     assert_eq!(encrypt.code(), tonic::Code::Internal);
+
+    assert_rest_refused(state).await;
+}
+
+/// The REST surface refuses the same operations with HTTP 500 and the
+/// `PdpUnavailable` error, never a success or a 403.
+async fn assert_rest_refused(state: Arc<ServiceState>) {
+    use http_body_util::BodyExt as _;
+    use tower::ServiceExt as _;
+
+    let requests = [
+        (
+            "/v1/keys".to_owned(),
+            serde_json::json!({ "key_spec": "AES_256", "description": "pdp unreachable" }),
+        ),
+        (
+            format!("/v1/keys/lid_{}/actions-encrypt", "ab".repeat(32)),
+            serde_json::json!({ "plaintext": "aGVsbG8=" }),
+        ),
+    ];
+    for (uri, body) in requests {
+        let response = keyrack_service::rest::router(state.clone())
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri(&uri)
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(serde_json::to_vec(&body).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        assert_eq!(
+            status,
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "POST {uri} must be refused while the PDP is unreachable; body: {json}"
+        );
+        assert_eq!(json["error"], "PdpUnavailable", "POST {uri}; body: {json}");
+        assert_eq!(
+            json["message"], "authorization service unavailable",
+            "POST {uri}; body: {json}"
+        );
+    }
 }
 
 #[tokio::test]
