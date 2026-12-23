@@ -1032,9 +1032,19 @@ chain is re-derivable from the log alone:
 keyrack audit verify /var/log/keyrack/audit.jsonl
 ```
 
-An in-place edit or an interior deletion breaks every link after it and is
-detected with no key and no configuration. There are two bounds on that, and
-they are closed by different things:
+With `audit: type: file`, the service reads the last event of the log at
+start and continues the chain from it, so one log spans every restart as a
+single chain. Each event is written together with its terminating line feed.
+If the log does not end with a line feed, or its last line is not a complete
+audit event (for example a write cut short by a crash), the service refuses to
+start rather than append onto a partial record or begin a second chain; check the log with `keyrack audit verify` and move
+it aside if its tail is damaged. Logs written by 0.5.0 and earlier restarted
+the chain at every start, so they report a break at each restart.
+
+An in-place edit or an interior deletion, including the removal of a whole run
+between two restarts, breaks every link after it and is detected with no key
+and no configuration. There are three bounds on that, and they are closed by
+different things:
 
 1. **Full-log rewrite.** Repairing the chain after an edit only means
    recomputing every link from that point forward, which anyone with write
@@ -1045,6 +1055,13 @@ they are closed by different things:
    it is not detectable from the log alone — and **signing does not help
    either**. This one needs an external anchor, such as periodically recording
    the current head hash elsewhere.
+3. **Restarts with a stdout or NATS sink.** The service cannot read those back,
+   so every process start begins a new chain at the genesis hash. Each run is
+   chained internally, but nothing links one run to the next: a whole run can
+   be dropped from a collected stream without breaking a link, and
+   `keyrack audit verify` reports a break at every restart. Use `type: file`
+   (and ship the file) where the audit trail has to be provable across
+   restarts.
 
 **Ed25519 signing (authenticity) is opt-in.**
 
@@ -1054,11 +1071,17 @@ audit_signing_key_path: "/etc/keyrack/keys/audit-signing.key"
 ```
 
 The key file is 32 raw bytes (an Ed25519 seed), created on first start if it
-does not exist. The hex-encoded verifying key is logged at startup. Verify with:
+does not exist, with mode 0600 (owner read and write only). It is a private
+key: keep it out of reach of anyone who only needs to verify. The hex-encoded
+verifying (public) key is logged at startup as `verifying_key=...`; save it to
+a file and verify with it:
 
 ```bash
-keyrack audit verify /var/log/keyrack/audit.jsonl --key /etc/keyrack/keys/audit-signing.key
+keyrack audit verify /var/log/keyrack/audit.jsonl --public-key /etc/keyrack/audit-signing.pub
 ```
+
+`--public-key` accepts 32 raw bytes or the 64 hex characters from the log.
+`--key <seed file>` still works, but it requires the private seed.
 
 `audit_signing_key_path` is **required** whenever `sign_audit_events` is true.
 An ephemeral key would leave every signature written before the last restart

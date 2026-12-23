@@ -10,7 +10,7 @@ for the release workflow.
 ## Pin the scope
 
 The starting baseline for this checklist is main
-[`2c93cfaaceb26b22802989fd9bcab37d9ef1c04d`](https://github.com/KeyRack-io/keyrack/commit/2c93cfaaceb26b22802989fd9bcab37d9ef1c04d),
+[`f8847361178e07b0d309706ed59b1947040da7bf`](https://github.com/KeyRack-io/keyrack/commit/f8847361178e07b0d309706ed59b1947040da7bf),
 the merge of [#66](https://github.com/KeyRack-io/keyrack/pull/66). It includes
 all-version wrapped-key migration, the lifecycle/history metadata addition and
 the earlier schedule-time dependency refusal. It is a source baseline, not a
@@ -20,19 +20,19 @@ Later main merges must be tracked separately from that baseline:
 
 | Change | Merge commit | Release evidence to retain |
 | --- | --- | --- |
-| [#68: wrapped-child rotation](https://github.com/KeyRack-io/keyrack/pull/68) | `994dfc0c3341260adc6ded8ac3764b29fcbf3ddf` | Creation-journal rotation, retained-version behavior, migration fences and `rotation-fence-controls`. |
-| [#69: dependency-aware deletion](https://github.com/KeyRack-io/keyrack/pull/69) | `07f65ec918a443b3d9cf8ab2e14a78d67bed33b1` | Persisted explicit data-loss approval, claim-time rechecks, destruction recovery and `deletion-refusal-controls`. |
+| [#68: wrapped-child rotation](https://github.com/KeyRack-io/keyrack/pull/68) | `0d4e2bdf76e57e0a0e245931bd30276d8dfc8cd4` | Creation-journal rotation, retained-version behavior, migration fences and `rotation-fence-controls`. |
+| [#69: dependency-aware deletion](https://github.com/KeyRack-io/keyrack/pull/69) | `7e45fff5b95294339cb68500efe543ab864c38d0` | Persisted explicit data-loss approval, claim-time rechecks, destruction recovery and `deletion-refusal-controls`. |
 
 The release branch now includes main at
-[`978c935ff804d95b74ff9bc0ce3df23ef2491fb5`](https://github.com/KeyRack-io/keyrack/commit/978c935ff804d95b74ff9bc0ce3df23ef2491fb5),
+[`078f1915540e3cbdfdcc34e549821b2ab90ae11c`](https://github.com/KeyRack-io/keyrack/commit/078f1915540e3cbdfdcc34e549821b2ab90ae11c),
 the merge of [#76](https://github.com/KeyRack-io/keyrack/pull/76). This includes
-[#65](https://github.com/KeyRack-io/keyrack/pull/65) at `01347a4`, #63–#71,
+[#65](https://github.com/KeyRack-io/keyrack/pull/65) at `463b2b6`, #63–#71,
 #73–#74 and #76; #75 is this release preparation. Draft #72 remains excluded
 and held until after the tag.
 The final PR head, tree, check runs and manual receipts are recorded on #75;
 this source document does not claim that its own commit is the eventual tag.
 
-- [x] Verify ancestry from `2c93cfa`, including the distinct #68/#69 merges.
+- [x] Verify ancestry from `f884736`, including the distinct #68/#69 merges.
 - [x] Resolve native inclusion: #65 is merged. The explicit experimental
   `pkcs11:aes256-cbc-sha256-kw:v1` profile is in scope with its qualification
   limits; it is not hardware custody or formal verification.
@@ -96,14 +96,14 @@ this source document does not claim that its own commit is the eventual tag.
 
 ## Document the experimental native opt-in
 
-The implementation merged in #65 at `01347a4` is included. The
+The implementation merged in #65 at `463b2b6` is included. The
 [operator guide](OPERATOR.md#experimental-context-derived-wrapping-profile)
 documents the runtime configuration opt-in; there is no separate experimental
 Cargo feature. Qualification is restricted to SoftHSM 2.7.0. The pinned native
 fixture and its negative controls are distinct from the ordinary distribution
 SoftHSM persistence image, which does not establish native-profile qualification.
 
-- [x] Record the reviewed native implementation merge (#65, `01347a4`);
+- [x] Record the reviewed native implementation merge (#65, `463b2b6`);
   require fresh exact-candidate qualification evidence in the validation gates.
   Publish its experimental status, supported
   token/module/version and algorithms, and unresolved limitations. SoftHSM is a
@@ -193,7 +193,7 @@ steps are intentionally unchecked until owner-authorized release work.
 
 Complete this handoff only after owner authorization and an existing `v0.5.0`
 tag. Do not create a tag as part of #75 preparation. Preserve
-the `2c93cfa` baseline and historical receipts; do not replace their commit or run
+the `f884736` baseline and historical receipts; do not replace their commit or run
 identifiers with release identifiers.
 
 - [ ] Resolve the annotated tag to its full peeled commit, for example with
@@ -215,8 +215,8 @@ identifiers with release identifiers.
   artifact; mutable `:main`, `:latest` and short-SHA tags are not digest receipts.
 - [ ] Add a new release conformance receipt and update the active pin in
   [Wrapped-key migration](WRAPPED_KEY_MIGRATION.md#pinned-revision-and-ci-results)
-  and the release handoff. Keep the `4c0822e` and `558bd6a` receipts historical,
-  and retain any `2c93cfa` integration receipt. Never move the release tag or
+  and the release handoff. Keep the `d71c17a` and `4633af0` receipts historical,
+  and retain any `f884736` integration receipt. Never move the release tag or
   relabel pre-release CI results to fill a missing gate.
 
 The completed handoff should identify the release tag, peeled commit and tree,
