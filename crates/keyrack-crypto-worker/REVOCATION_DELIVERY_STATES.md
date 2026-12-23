@@ -1,7 +1,7 @@
 # Delivery facts for canonical revocation receipts
 
 This enumerates the private worker transport and the evidence used by its
-[canonical receipt path](REVOCATION_RECEIPTS.md). A2's ruling at `3fc2bd2` requires
+[canonical receipt path](REVOCATION_RECEIPTS.md). A2's ruling at `3137f3e` requires
 one result for the command's whole authority scope, no new field or variant.
 Not-yet-committed output cancels as `FurtherReleaseBlocked`; committed output is
 irrevocable; unresolved paths may claim neither. Mixed prior commits plus pending

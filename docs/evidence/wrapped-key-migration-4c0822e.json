@@ -159,5 +159,12 @@
         "grade": "synthetic"
       }
     ]
+  },
+  "rewritten_history_aliases": {
+    "note": "KeyRack-io/keyrack history was rewritten on 2026-12-10 to drop tool co-author trailers; file trees are unchanged. The IDs above are the historical ones that CI and GitHub recorded. Each maps to the rewritten commit with the same tree.",
+    "map": {
+      "4c0822e69036e3b032de60f278b835b43243c244": "d71c17a7e339332ae6fad133e20e66d24f6a7587",
+      "bf2316dcf082b84eae524ec733722e108ecdafbe": "9f8e9dcd94726e4d301b72da639caf0dd2a80021"
+    }
   }
 }

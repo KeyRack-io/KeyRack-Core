@@ -75,7 +75,7 @@ canonical local revocation results; lease cleanup remains provisional.
 
 The [canonical local receipt path](REVOCATION_RECEIPTS.md) authenticates the exact
 `RevocationCommand` and returns a signed, command-bound `RevocationResult` for its
-whole authority scope. A2's ruling at `3fc2bd2` maps mixed prior commits and pending
+whole authority scope. A2's ruling at `3137f3e` maps mixed prior commits and pending
 suppression to one wire-value-2 result; indeterminate output yields no receipt.
 Lease diagnostics are sorted, bounded to 128 and do not limit the domain-wide purge.
 
@@ -246,6 +246,6 @@ does not implement zeroizing Drop. This prototype makes no full-memory erasure,
 host-root exclusion, hardware-custody, or child-HYOK claim.
 
 The original branch base was `27e0f51`. After the A2 rebase recovery, this branch
-is based on `4e639ad` and **includes** PKCS#11 concurrency fix `f63b347`. The worker
+is based on `4e639ad` and **includes** PKCS#11 concurrency fix `3a505ac`. The worker
 replays landed at `9e69991` and `bb1497e`; the original V1 material/wrapping files
 remain unchanged. This slice does not exercise concurrent PKCS#11 login.
