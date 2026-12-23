@@ -5,7 +5,7 @@
 > and 79 pull requests. This repository starts from a snapshot of that work
 > at 0.5.0.
 
-**Sovereign key management with pluggable HSM backends.**
+**Sovereign key management with pluggable key backends (software, PKCS#11, KMIP, Vault).**
 
 KeyRack Core is an open-source key lifecycle service with gRPC and REST APIs,
 policy-based authorization, and pluggable software, PKCS#11, KMIP and Vault

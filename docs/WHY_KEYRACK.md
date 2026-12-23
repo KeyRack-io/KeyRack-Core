@@ -220,6 +220,6 @@ available for embedding without AGPL reciprocity.
 
 - **Repository:** [KeyRack-Core](https://github.com/KeyRack-io/KeyRack-Core)
 - **Security model:** [`docs/compliance/CRYPTO_SECURITY_MODEL.md`](compliance/CRYPTO_SECURITY_MODEL.md)
-- **Compliance posture:** [`docs/compliance/COMPLIANCE_POSTURE.md`](compliance/COMPLIANCE_POSTURE.md)
+- **Post-quantum:** [`docs/POST_QUANTUM.md`](POST_QUANTUM.md)
 
 For commercial extensions (AWS KMS shim, Barbican shim, HA, management UI), contact the KeyRack team.
