@@ -1034,9 +1034,10 @@ keyrack audit verify /var/log/keyrack/audit.jsonl
 
 With `audit: type: file`, the service reads the last event of the log at
 start and continues the chain from it, so one log spans every restart as a
-single chain. If the last line of the log is not a complete audit event (for
-example a write cut short by a crash), the service refuses to start rather
-than begin a second chain; check the log with `keyrack audit verify` and move
+single chain. Each event is written together with its terminating line feed.
+If the log does not end with a line feed, or its last line is not a complete
+audit event (for example a write cut short by a crash), the service refuses to
+start rather than append onto a partial record or begin a second chain; check the log with `keyrack audit verify` and move
 it aside if its tail is damaged. Logs written by 0.5.0 and earlier restarted
 the chain at every start, so they report a break at each restart.
 

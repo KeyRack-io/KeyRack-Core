@@ -518,11 +518,27 @@ impl FileSink {
     ///
     /// # Errors
     ///
-    /// Fails when the file cannot be read, or when its last non-empty line is
-    /// not an audit event (for example a write torn by a crash). The service
-    /// refuses to start rather than silently begin a second chain; the
-    /// operator inspects the log and moves it aside if needed.
+    /// Fails when the file cannot be read, when it does not end with a line
+    /// feed (a record is only complete once [`FileSink`] has written its
+    /// terminating line feed, so an unterminated tail is an interrupted
+    /// write), or when its last non-empty line is not an audit event. The
+    /// service refuses to start rather than silently begin a second chain or
+    /// append onto a partial record; the operator inspects the log and moves
+    /// it aside if needed.
     pub fn resume_chain_head(&self) -> crate::error::Result<String> {
+        if ends_unterminated(&self.path).map_err(|e| {
+            crate::error::KeyRackError::Other(format!(
+                "cannot read audit log {} to resume its hash chain: {e}",
+                self.path.display()
+            ))
+        })? {
+            return Err(crate::error::KeyRackError::Other(format!(
+                "audit log {} does not end with a line feed, so its last record was not \
+                 completely written; refusing to append to it. Verify the log with \
+                 `keyrack audit verify`, and move it aside if its tail is damaged",
+                self.path.display()
+            )));
+        }
         let Some(line) = last_non_empty_line(&self.path).map_err(|e| {
             crate::error::KeyRackError::Other(format!(
                 "cannot read audit log {} to resume its hash chain: {e}",
@@ -542,6 +558,24 @@ impl FileSink {
         })?;
         Ok(chain_link(&event))
     }
+}
+
+/// Whether `path` is non-empty and its last byte is not a line feed.
+/// `Ok(false)` when the file does not exist or is empty.
+fn ends_unterminated(path: &std::path::Path) -> std::io::Result<bool> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    if file.metadata()?.len() == 0 {
+        return Ok(false);
+    }
+    let mut last = [0u8; 1];
+    file.seek(SeekFrom::End(-1))?;
+    file.read_exact(&mut last)?;
+    Ok(last[0] != b'\n')
 }
 
 /// The last non-empty line of `path`, read from the end of the file so that a
@@ -590,16 +624,18 @@ fn last_non_empty_line(path: &std::path::Path) -> std::io::Result<Option<String>
 impl AuditSink for FileSink {
     async fn emit(&self, event: &AuditEvent) -> crate::error::Result<()> {
         use std::io::Write;
-        let json = serde_json::to_vec(event)
+        let mut record = serde_json::to_vec(event)
             .map_err(|e| crate::error::KeyRackError::Other(e.to_string()))?;
+        // One buffer, one append: the record and its terminating line feed
+        // are written together, and resume treats a record as complete only
+        // once that line feed is present.
+        record.push(b'\n');
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&self.path)
             .map_err(|e| crate::error::KeyRackError::Other(e.to_string()))?;
-        file.write_all(&json)
-            .map_err(|e| crate::error::KeyRackError::Other(e.to_string()))?;
-        file.write_all(b"\n")
+        file.write_all(&record)
             .map_err(|e| crate::error::KeyRackError::Other(e.to_string()))?;
         Ok(())
     }
@@ -1495,6 +1531,37 @@ mod tests {
         let head = sink.chain_head();
         assert!(std::fs::metadata(&path).unwrap().len() > 3 * 64 * 1024);
         assert_eq!(FileSink::new(&path).resume_chain_head().unwrap(), head);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A record is complete only with its line feed. A log whose final record
+    /// lost its line feed (an interrupted write) must not be resumed: the next
+    /// append would join two records on one line.
+    #[tokio::test]
+    async fn resume_refuses_a_final_record_without_its_line_feed() {
+        let path = std::env::temp_dir().join(format!(
+            "keyrack-audit-unterminated-{}-{:?}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let sink = ChainingAuditSink::new(Box::new(FileSink::new(&path)));
+        sink.emit(&sample_event("k0")).await.unwrap();
+        sink.emit(&sample_event("k1")).await.unwrap();
+        let complete = std::fs::read(&path).unwrap();
+        assert_eq!(complete.last(), Some(&b'\n'));
+        assert_eq!(String::from_utf8_lossy(&complete).lines().count(), 2);
+        assert!(FileSink::new(&path).resume_chain_head().is_ok());
+
+        // Drop only the final line feed: the last JSON record is intact.
+        std::fs::write(&path, &complete[..complete.len() - 1]).unwrap();
+        let err = FileSink::new(&path).resume_chain_head().unwrap_err();
+        assert!(
+            err.to_string().contains("does not end with a line feed"),
+            "{err}"
+        );
         let _ = std::fs::remove_file(&path);
     }
 }
