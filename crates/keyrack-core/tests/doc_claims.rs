@@ -177,7 +177,7 @@ const TRUNCATION_BOUND_MARKERS: &[&str] = &["truncat"];
 
 /// Truncation has to be discussed *as a bound*, which means naming the only
 /// thing that addresses it. Without this, an unrelated mention satisfies the
-/// marker spuriously — `docs/CRYPTO_AND_COMPLIANCE_ANALYSIS.md` discusses TLV
+/// marker spuriously — the former `docs/CRYPTO_AND_COMPLIANCE_ANALYSIS.md` discussed TLV
 /// "truncation attacks" in its LID section, nowhere near an audit claim.
 const TRUNCATION_REMEDY_MARKERS: &[&str] = &["anchor", "witness", "checkpoint"];
 
