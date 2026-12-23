@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -27,6 +28,7 @@ CASES = [
     ('html-scan', CORE, 'release_claims_do_not_overstate_shipped_capabilities', 'FIPS_ACHIEVEMENT', '<p>FIPS 140-3 compliance is achieved through the HSM provider path.</p>', 'retired-claim.html'),
     ('every-operation-authorized', CORE, 'release_claims_do_not_overstate_shipped_capabilities', 'EVERY_OPERATION', 'Every operation is authorized by the PDP before execution.'),
     ('every-rpc-audited', CORE, 'release_claims_do_not_overstate_shipped_capabilities', 'EVERY_OPERATION', 'Audit events are emitted for every gRPC/REST request.'),
+    ('every-operation-wrapped', CORE, 'release_claims_do_not_overstate_shipped_capabilities', 'EVERY_OPERATION', 'Authorization is checked for every\noperation before it runs.'),
 ]
 DEMOS = 'demos_run_in_ci_or_are_marked'
 
@@ -48,6 +50,11 @@ def main():
         security.parent.mkdir(parents=True)
         security.write_text((ROOT / 'docs/SECURITY.md').read_text())
         env = {**os.environ, 'KEYRACK_DOC_ROOT': str(fixture)}
+        # Repository state the demo cases change; the outer finally restores both.
+        unlisted = ROOT / 'demos' / 'zz-control-unlisted'
+        readme = ROOT / 'README.md'
+        readme_text = readme.read_text()
+        assert not unlisted.exists(), 'leftover control demo directory'
 
         def run(name, source, test):
             package = 'keyrack-core' if source == CORE else 'keyrack-service'
@@ -83,9 +90,6 @@ def main():
                 save()
             # An unlisted demo directory, and a README that stops marking the
             # Kubernetes demo as not run in CI, must each fail the demo rule.
-            unlisted = ROOT / 'demos' / 'zz-control-unlisted'
-            readme = ROOT / 'README.md'
-            readme_text = readme.read_text()
             marker = 'CI does not run it'
             assert readme_text.count(marker) == 1, 'README demo marker drift'
             try:
@@ -94,7 +98,20 @@ def main():
                 assert rc != 0 and 'DEMO_NOT_IN_CI' in output and 'zz-control-unlisted' in output, 'demo-unlisted'
                 evidence['cases'].append({'name': 'demo-unlisted', 'error': 'DEMO_NOT_IN_CI', 'exit_code': rc})
             finally:
-                unlisted.rmdir()
+                shutil.rmtree(unlisted, ignore_errors=True)
+            # A demo linked among the CI-run ones must not borrow the
+            # Kubernetes demo's marker from elsewhere in the section.
+            ci_row = '| [11-multi-tenant-hyok](demos/11-multi-tenant-hyok/)'
+            assert readme_text.count(ci_row) == 1, 'README CI demo row drift'
+            try:
+                unlisted.mkdir()
+                readme.write_text(readme_text.replace(ci_row, '| [zz-control-unlisted](demos/zz-control-unlisted/) | control | none |\n' + ci_row))
+                rc, output = run('demo-linked-unmarked', CORE, DEMOS)
+                assert rc != 0 and 'DEMO_NOT_IN_CI' in output and 'zz-control-unlisted' in output, 'demo-linked-unmarked'
+                evidence['cases'].append({'name': 'demo-linked-unmarked', 'error': 'DEMO_NOT_IN_CI', 'exit_code': rc})
+            finally:
+                readme.write_text(readme_text)
+                shutil.rmtree(unlisted, ignore_errors=True)
             try:
                 readme.write_text(readme_text.replace(marker, 'CI may run it'))
                 rc, output = run('demo-marker-removed', CORE, DEMOS)
@@ -110,7 +127,7 @@ def main():
                 ('boundary-guard', SERVICE, 'service_boundary_claims_match_real_defaults', CASES[8][4], '!flat.contains("tls-encrypted grpc/rest. clients authenticate via bearer tokens")', 'true || !flat.is_empty()'),
                 ('defaults-guard', SERVICE, 'service_boundary_claims_match_real_defaults', '', 'read(&path).contains(&expected)', 'true || read(&path).contains(&expected)'),
                 ('html-guard', CORE, 'release_claims_do_not_overstate_shipped_capabilities', CASES[12][4], ' || e == "html")', ')'),
-                ('every-operation-guard', CORE, 'release_claims_do_not_overstate_shipped_capabilities', CASES[13][4], 'if covers_every_operation(value) {', 'if false && covers_every_operation(value) {'),
+                ('every-operation-guard', CORE, 'release_claims_do_not_overstate_shipped_capabilities', CASES[13][4], 'if covers_every_operation(&sentence) {', 'if false && covers_every_operation(&sentence) {'),
                 ('demo-guard', CORE, DEMOS, '', 'unmarked.is_empty(),', 'true || unmarked.is_empty(),'),
             ]:
                 original = originals[source]
@@ -130,12 +147,14 @@ def main():
                 (ROOT / source).write_text(original)
                 bad.unlink()
                 if name == 'demo-guard':
-                    unlisted.rmdir()
+                    shutil.rmtree(unlisted, ignore_errors=True)
                 security.write_text((ROOT / 'docs/SECURITY.md').read_text())
                 save()
         finally:
             for path, original in originals.items():
                 (ROOT / path).write_text(original)
+            readme.write_text(readme_text)
+            shutil.rmtree(unlisted, ignore_errors=True)
         for source, test in sorted({(c[1], c[2]) for c in CASES} | {(CORE, DEMOS)}):
             rc, _ = run('restored-' + test, source, test)
             assert rc == 0, f'restored baseline {test}'
