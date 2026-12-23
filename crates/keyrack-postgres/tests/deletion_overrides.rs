@@ -202,14 +202,16 @@ async fn failed_completion_rolls_back_wrapped_envelope_erasure() {
         .unwrap();
     let trigger = format!("envelope_rollback_{}", uuid::Uuid::new_v4().simple());
     let function = format!("{trigger}_fn");
-    sqlx::query(&format!("CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected envelope erasure rollback'; END; $$")).execute(&pool).await.unwrap();
-    sqlx::query(&format!("CREATE TRIGGER {trigger} BEFORE UPDATE OF completed ON kr_destruction_journal FOR EACH ROW WHEN (NEW.operation_id = '{}') EXECUTE FUNCTION {function}()", claim.operation())).execute(&pool).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected envelope erasure rollback'; END; $$"))).execute(&pool).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER {trigger} BEFORE UPDATE OF completed ON kr_destruction_journal FOR EACH ROW WHEN (NEW.operation_id = '{}') EXECUTE FUNCTION {function}()", claim.operation()))).execute(&pool).await.unwrap();
     let result = store.complete_destruction(claim).await;
-    sqlx::query(&format!("DROP TRIGGER {trigger} ON kr_destruction_journal"))
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::query(&format!("DROP FUNCTION {function}()"))
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP TRIGGER {trigger} ON kr_destruction_journal"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP FUNCTION {function}()")))
         .execute(&pool)
         .await
         .unwrap();
@@ -418,14 +420,16 @@ async fn claimed_parent_loss_survives_completion_failure_and_reconnect() {
     ));
     let trigger = format!("parent_loss_{}", uuid::Uuid::new_v4().simple());
     let function = format!("{trigger}_fn");
-    sqlx::query(&format!("CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected parent completion failure'; END; $$")).execute(&pool).await.unwrap();
-    sqlx::query(&format!("CREATE TRIGGER {trigger} BEFORE UPDATE OF completed ON kr_destruction_journal FOR EACH ROW WHEN (NEW.operation_id = '{operation}') EXECUTE FUNCTION {function}()")).execute(&pool).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected parent completion failure'; END; $$"))).execute(&pool).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER {trigger} BEFORE UPDATE OF completed ON kr_destruction_journal FOR EACH ROW WHEN (NEW.operation_id = '{operation}') EXECUTE FUNCTION {function}()"))).execute(&pool).await.unwrap();
     let result = first.complete_destruction(claim).await;
-    sqlx::query(&format!("DROP TRIGGER {trigger} ON kr_destruction_journal"))
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::query(&format!("DROP FUNCTION {function}()"))
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP TRIGGER {trigger} ON kr_destruction_journal"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP FUNCTION {function}()")))
         .execute(&pool)
         .await
         .unwrap();
@@ -495,7 +499,7 @@ async fn existing_database_pending_deletion_without_schedule_has_no_implicit_app
     let url = std::env::var("DATABASE_URL").unwrap();
     let admin = sqlx::PgPool::connect(&url).await.unwrap();
     let schema = format!("deletion_upgrade_{}", uuid::Uuid::new_v4().simple());
-    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
         .unwrap();
@@ -504,7 +508,9 @@ async fn existing_database_pending_deletion_without_schedule_has_no_implicit_app
         .after_connect(move |connection, _| {
             let search_path = search_path.clone();
             Box::pin(async move {
-                sqlx::query(&search_path).execute(connection).await?;
+                sqlx::query(sqlx::AssertSqlSafe(search_path.clone()))
+                    .execute(connection)
+                    .await?;
                 Ok(())
             })
         })
@@ -558,7 +564,7 @@ async fn existing_database_pending_deletion_without_schedule_has_no_implicit_app
     );
     drop(upgraded);
     pool.close().await;
-    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .execute(&admin)
         .await
         .unwrap();
