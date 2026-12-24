@@ -17,7 +17,7 @@
     "crates/keyrack-service/src/identity_input.rs": "e7d8e657a3db28587eee96690e18781987e9fc21747ec8bf046d00e49123030b",
     "crates/keyrack-service/src/lease.rs": "cfcc25b1b1d94e5e6bf00f7413d77a42307ffcf23ce6a13f576830f105d7764d",
     "crates/keyrack-service/src/lib.rs": "5a231ad924eb1fdd953d292f3aa77aab75b18e413270cf021920b9cc144d8b5e",
-    "crates/keyrack-service/src/main.rs": "524a0a73a216c9def0a9f2a46dd6cf60f6579ba679bc07ff263d391b1a741f40",
+    "crates/keyrack-service/src/main.rs": "7e7777b60ef04ddfa253398d17a30d0b7c503ee2a687bc765b015722dbd5ee30",
     "crates/keyrack-service/src/metrics.rs": "9d79c4655e829685d3d110d1f9c612d54deebf161700e7422a9d809a1d0cbd96",
     "crates/keyrack-service/src/migration.rs": "6aa3b81484b796e5e9c2eeb235bfc47f6b397e3cefe61b6d824b3970c9a298a3",
     "crates/keyrack-service/src/ops.rs": "c082805692400b39d1daa0874b7df93d97af7b052650f2d5254465cd6523ab26",

@@ -581,7 +581,7 @@ async fn build_audit_sink(
             seed.copy_from_slice(&bytes);
             ed25519_dalek::SigningKey::from_bytes(&seed)
         } else {
-            let key = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+            let key = keyrack_core::audit::generate_signing_key();
             if let Some(parent) = key_path.parent() {
                 std::fs::create_dir_all(parent).ok();
             }
@@ -602,7 +602,7 @@ async fn build_audit_sink(
              whose audit trail has to be provable."
         );
         keyrack_core::audit::AuditSigner::with_chain_head(
-            ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng),
+            keyrack_core::audit::generate_signing_key(),
             chain_head,
         )
     };

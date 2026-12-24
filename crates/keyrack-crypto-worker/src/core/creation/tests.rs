@@ -4,7 +4,6 @@ use super::*;
 use crate::core::{Limits, MonotonicClock, Secret};
 use ed25519_dalek::SigningKey;
 use keyrack_core::custody::{Validity, WrappingContext};
-use rand::rngs::OsRng;
 use std::{cell::Cell, num::NonZeroU64, rc::Rc};
 use zeroize::Zeroizing;
 
@@ -68,7 +67,7 @@ pub(crate) fn authorize<S: NativeGeneration, C: Clock>(
     worker.generate(&sign(grant(worker), key)).unwrap()
 }
 pub(crate) fn generated_source<S: NativeGeneration>(source: S) -> S {
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::from_bytes(&rand::random());
     let mut worker = Worker::new(
         key.verifying_key(),
         "development-only".into(),
@@ -149,7 +148,7 @@ fn setup() -> (Worker<Probe, TestClock>, SigningKey) {
 fn setup_with_trust(
     configure: impl FnOnce(&mut crate::core::trust::TrustConfig),
 ) -> (Worker<Probe, TestClock>, SigningKey) {
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::from_bytes(&rand::random());
     let now = Rc::new(Cell::new(0));
     let source = Probe {
         prepared: 0,
@@ -255,7 +254,7 @@ fn invalid_authority_never_reaches_native_generation() {
         assert_eq!(worker.source.calls, 0, "case {case}");
     }
     let (mut worker, key) = setup();
-    let other = SigningKey::generate(&mut OsRng);
+    let other = SigningKey::from_bytes(&rand::random());
     assert!(worker.generate(&sign(grant(&worker), &other)).is_err());
     assert_eq!(worker.source.calls, 0);
     // A forged packet must not consume the legitimate reservation.
@@ -511,7 +510,7 @@ fn configured_creation_refuses_wrong_labels_key_and_generation_before_provider_a
             1 => evidence.key_id = WrappingIdentifier::new("another-key").unwrap(),
             _ => {}
         }
-        let other = SigningKey::generate(&mut OsRng);
+        let other = SigningKey::from_bytes(&rand::random());
         let signer = if case == 2 { &other } else { &key };
         evidence.signature = signer.sign(&evidence.signing_bytes().unwrap()).to_bytes();
         assert!(worker

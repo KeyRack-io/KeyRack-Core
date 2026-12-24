@@ -15,7 +15,21 @@ async-trait = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
-async-nats = "0.47"
+# Every default feature except `nkeys`: KeyRack connects by URL and never uses
+# NKey or credentials-file authentication, and `nkeys` still pins ed25519-dalek 2.
+async-nats = { version = "0.47", default-features = false, features = [
+    "server_2_10",
+    "server_2_11",
+    "server_2_12",
+    "service",
+    "ring",
+    "jetstream",
+    "crypto",
+    "object-store",
+    "kv",
+    "websockets",
+    "nuid",
+] }
 
 [dev-dependencies]
 keyrack-test-support = { workspace = true }

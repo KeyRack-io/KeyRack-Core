@@ -140,7 +140,7 @@ fn real_vault_parent_loss_respects_separate_authority_and_residency_bounds() {
     let context = context();
     let source = VaultFixture::new(&address, worker_token, name.clone()).unwrap();
     let clock = Rc::new(Cell::new(0));
-    let signer = SigningKey::generate(&mut OsRng);
+    let signer = SigningKey::from_bytes(&rand::random());
     let mut worker = Worker::new(
         signer.verifying_key(),
         "development-only".into(),
@@ -280,7 +280,7 @@ fn native_adapter_rejects_malformed_or_plaintext_replies_without_evidence() {
             "worker-fixture-unit".into(),
         )
         .unwrap();
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::from_bytes(&rand::random());
         let mut worker = Worker::new(
             key.verifying_key(),
             "development-only".into(),
