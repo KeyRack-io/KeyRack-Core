@@ -24,7 +24,7 @@ fn sign(key: &SigningKey, body: &AuthorityMessage) -> Signed {
 }
 
 fn setup() -> (Worker<LocalFixture, TestClock>, SigningKey, TestClock) {
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::from_bytes(&rand::random());
     let clock = TestClock(Rc::new(Cell::new(0)));
     let worker = Worker::new(
         key.verifying_key(),

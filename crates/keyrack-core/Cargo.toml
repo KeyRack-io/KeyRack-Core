@@ -25,7 +25,7 @@ serde_yaml = "0.9"
 
 # Crypto primitives for software/in-memory providers
 aes-gcm = "0.10"
-ed25519-dalek = { version = "2", features = ["rand_core", "zeroize"] }
+ed25519-dalek = { version = "3", features = ["rand_core", "zeroize"] }
 getrandom-ec = { package = "getrandom", version = "0.4", features = ["sys_rng"] }
 p256 = { version = "0.14", features = ["ecdsa"] }
 p384 = { version = "0.14", features = ["ecdsa"] }

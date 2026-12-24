@@ -740,6 +740,17 @@ pub struct AuditSigner {
     chain: AuditChain,
 }
 
+/// Generate an Ed25519 signing key from 32 bytes of operating-system randomness.
+///
+/// The seed is zeroized after use.
+#[must_use]
+pub fn generate_signing_key() -> ed25519_dalek::SigningKey {
+    use rand::RngCore;
+    let mut seed = zeroize::Zeroizing::new([0u8; 32]);
+    rand::rngs::OsRng.fill_bytes(seed.as_mut());
+    ed25519_dalek::SigningKey::from_bytes(&seed)
+}
+
 impl AuditSigner {
     /// Create a signer from an existing Ed25519 signing key.
     /// The hash chain starts at [`CHAIN_GENESIS_HASH`].
@@ -761,8 +772,7 @@ impl AuditSigner {
     /// Generate a new random signing key.
     #[must_use]
     pub fn generate() -> Self {
-        let signing_key = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
-        Self::new(signing_key)
+        Self::new(generate_signing_key())
     }
 
     /// Sign an event in-place: sets `previous_hash` from the chain state,
@@ -933,6 +943,30 @@ fn hex_decode(hex: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    /// RFC 8032 section 7.1, TEST 1. Ed25519 signing is deterministic, so a
+    /// library upgrade that changed key derivation or signatures would break
+    /// every audit log and persisted signing key written before it.
+    #[test]
+    fn ed25519_matches_rfc8032_test_vector_1() {
+        let seed: [u8; 32] =
+            hex_decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+                .unwrap()
+                .try_into()
+                .unwrap();
+        let key = ed25519_dalek::SigningKey::from_bytes(&seed);
+        assert_eq!(
+            hex_encode(key.verifying_key().as_bytes()),
+            "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+        );
+        let signature = ed25519_dalek::Signer::sign(&key, b"");
+        assert_eq!(
+            hex_encode(&signature.to_bytes()),
+            "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555\
+             fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+        );
+        assert!(key.verifying_key().verify_strict(b"", &signature).is_ok());
+    }
 
     struct CollectorSink {
         events: Arc<Mutex<Vec<AuditEvent>>>,

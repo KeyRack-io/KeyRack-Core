@@ -495,7 +495,7 @@ impl CryptoProvider for SoftwareProvider {
                 KeyMaterial::Hmac256(key)
             }
             KeySpec::Ed25519 => {
-                let signing_key = ed25519_dalek::SigningKey::generate(&mut OsRng);
+                let signing_key = crate::audit::generate_signing_key();
                 KeyMaterial::Ed25519(signing_key)
             }
             KeySpec::EcdsaP256Sha256 => {

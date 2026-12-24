@@ -266,7 +266,11 @@ impl<S: MaterialSource, C: Clock> Worker<S, C> {
             domain,
             generation: trust.initial_generation,
             trust,
-            observer: SigningKey::generate(&mut OsRng),
+            observer: {
+                let mut seed = zeroize::Zeroizing::new([0u8; 32]);
+                OsRng.fill_bytes(seed.as_mut());
+                SigningKey::from_bytes(&seed)
+            },
             source,
             clock,
             limits,

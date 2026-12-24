@@ -46,7 +46,7 @@ metrics = { workspace = true }
 metrics-exporter-prometheus = { workspace = true }
 tokio-util = { workspace = true }
 moka = { version = "0.12", features = ["future"] }
-ed25519-dalek = { version = "2", features = ["rand_core"] }
+ed25519-dalek = { version = "3", features = ["rand_core"] }
 rand = "0.8"
 cryptoki = "0.12"
 

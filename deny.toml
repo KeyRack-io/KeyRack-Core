@@ -26,9 +26,6 @@ ignore = [
     # aws-config@1.8.16 / Smithy in keyrack-aws-proxy.
     # After 0.5.0, remove this exception when an aws-config/Smithy upgrade drops pin-utils.
     { id = "RUSTSEC-2026-0441", reason = "Unmaintained, not a vulnerability advisory; no safe upgrade. Transitive through the AWS SDK only (aws-config/Smithy in keyrack-aws-proxy). Remove when aws-config/Smithy releases without pin-utils can be adopted; check after 0.5.0." },
-    # curve25519-dalek@4.1.3: AVX-512 backend scalar multiplication bug; fixed in 5.1.0.
-    # The affected IFMA backend is compiled only on nightly (cfg(nightly)); releases build on stable.
-    { id = "RUSTSEC-2026-0620", reason = "Affected AVX-512 (IFMA) backend is compiled only with a nightly toolchain; KeyRack builds on stable. Upgrade with ed25519-dalek to curve25519-dalek 5.x after 0.5.0." },
     # chrono@0.4.44: chrono is unmaintained; this is not a vulnerability advisory.
     { id = "RUSTSEC-2026-0543", reason = "Unmaintained, with no open vulnerability. Replace chrono (e.g. with jiff) after 0.5.0." },
 ]
@@ -59,15 +56,13 @@ multiple-versions = "deny"
 skip = [
     # keyrack-core, rsa@0.9 and x509-cert@0.2 require der@0.7; EC 0.14 uses der@0.8.
     { name = "der", version = "=0.7.10" },
-    # curve25519-dalek@4.1 requires 0.2; p384@0.14 requires 0.3.
-    { name = "fiat-crypto", version = "=0.2.9" },
     # der@0.7 and rsa@0.9 require 0.7; EC der@0.8 requires 1.0.
     { name = "pem-rfc7468", version = "=0.7.0" },
-    # rsa@0.9 and ed25519@2.2 require 0.10; elliptic-curve@0.14 requires 0.11.
+    # rsa@0.9 requires 0.10; elliptic-curve@0.14 requires 0.11.
     { name = "pkcs8", version = "=0.10.2" },
     # rand@0.9 requires 0.9; EC 0.14 and getrandom-ec require 0.10.
     { name = "rand_core", version = "=0.9.5" },
-    # rsa@0.9 and ed25519@2.2 require 2.2; ecdsa@0.17 requires 3.0.
+    # rsa@0.9 requires 2.2; ecdsa@0.17 and ed25519@3 require 3.0.
     { name = "signature", version = "=2.2.0" },
     # rsa@0.9 and x509-cert@0.2 require 0.7; EC 0.14 requires 0.8.
     { name = "spki", version = "=0.7.3" },

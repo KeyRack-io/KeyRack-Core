@@ -13,7 +13,6 @@ use keyrack_core::{
         RevocationResult, Validity, WrappingIdentifier,
     },
 };
-use rand::rngs::OsRng;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::num::NonZeroU64;
@@ -86,7 +85,7 @@ impl Harness {
         Self::configured(vault, None)
     }
     fn configured(vault: bool, inert_credential: Option<&std::path::Path>) -> Self {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::from_bytes(&rand::random());
         let reservation = json!({"operation": Uuid::new_v4(), "attempt": Uuid::new_v4(),
             "owner": {"instance": Uuid::new_v4(), "generation": 7},
             "envelope_ref": "fixture-subprocess-envelope", "principal": "alice"});
@@ -548,7 +547,7 @@ fn startup_refuses_group_or_world_accessible_worker_credentials() {
     use std::os::unix::fs::PermissionsExt;
     let token = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(token.path(), "credential-sentinel-must-not-be-logged").unwrap();
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::from_bytes(&rand::random());
     for mode in [0o640, 0o604] {
         std::fs::set_permissions(token.path(), std::fs::Permissions::from_mode(mode)).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_keyrack-worker-provisional"))
@@ -573,7 +572,7 @@ fn startup_refuses_group_or_world_accessible_worker_credentials() {
 #[test]
 fn invalid_credential_environment_never_falls_back_to_local_fixture() {
     use std::os::unix::ffi::OsStringExt;
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::from_bytes(&rand::random());
     let output = Command::new(env!("CARGO_BIN_EXE_keyrack-worker-provisional"))
         .arg("--provisional-harness")
         .arg(STANDARD.encode(key.verifying_key().as_bytes()))

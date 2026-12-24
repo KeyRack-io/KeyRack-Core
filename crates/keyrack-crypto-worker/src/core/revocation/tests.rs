@@ -13,7 +13,6 @@ use keyrack_core::{
     key::ProviderRef,
     lid::Lid,
 };
-use rand::rngs::OsRng;
 use serde_json::{json, Value};
 use std::{
     io,
@@ -46,7 +45,7 @@ fn setup_scoped(
     provider_ref: ProviderRef,
     domain: &str,
 ) -> (TestWorker, SigningKey, Arc<Time>, Delivery<Arc<Time>>) {
-    let key = SigningKey::generate(&mut OsRng);
+    let key = SigningKey::from_bytes(&rand::random());
     let time = Arc::new(Time(AtomicU64::new(0)));
     let worker = Worker::new_scoped(
         key.verifying_key(),
@@ -272,7 +271,7 @@ fn initial_generation_and_signature_are_not_bootstrapped_from_command() {
     let mut trailing = bytes.clone();
     trailing.push(0);
     assert!(worker.revoke(&trailing, &delivery).is_err());
-    let other = SigningKey::generate(&mut OsRng);
+    let other = SigningKey::from_bytes(&rand::random());
     assert!(worker
         .revoke(&signed(&other, command(&worker)), &delivery)
         .is_err());
