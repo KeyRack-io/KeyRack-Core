@@ -50,6 +50,7 @@ pub mod routing;
 pub mod secret_ref;
 pub mod shutdown;
 pub mod state;
+pub mod tls_readback;
 pub mod workers;
 
 pub mod proto {

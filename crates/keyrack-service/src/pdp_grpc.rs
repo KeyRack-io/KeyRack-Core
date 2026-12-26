@@ -64,6 +64,7 @@ impl GrpcPdpClient {
                 let cert_pem = std::fs::read(cert_path).map_err(|e| {
                     KeyRackError::Other(format!("failed to read PDP client cert: {e}"))
                 })?;
+                crate::tls_readback::record("pdp_client", &cert_pem);
                 let key_pem = std::fs::read(key_path).map_err(|e| {
                     KeyRackError::Other(format!("failed to read PDP client key: {e}"))
                 })?;

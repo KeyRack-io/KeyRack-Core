@@ -1012,14 +1012,28 @@ grpc_keepalive:
 Keepalive prevents load-balancer idle timeouts and detects dead peers
 faster.
 
-### Certificate hot-reload
+### Certificate renewal and readback
 
-When TLS is enabled, KeyRack polls the server certificate's modification time
-every 30 seconds. A newer timestamp triggers a read of the certificate and key
-and a log notice. Key-only changes and replacements preserving the timestamp
-are not guaranteed to trigger detection. The running listener does not swap TLS
-credentials: restart after rotating the certificate, private key or client CA.
-Use a rolling restart where the deployment supports it.
+TLS credentials are read once at startup: the gRPC server certificate, key and
+client CA, and the PDP client certificate and CA. The running process never
+swaps them. Restart after rotating any of them, as a rolling restart where the
+deployment supports it.
+
+At startup each load logs one `TLS leaf loaded` record from the exact bytes it
+loaded: `certificate_role` (`grpc_server` or `pdp_client`), `leaf_sha256`
+(lowercase hex SHA-256 of the leaf DER), `not_after` (RFC 3339 UTC) and
+`pod_generation`. The pod generation comes from the optional
+`KEYRACK_POD_GENERATION` environment variable, set by the deployment, for
+example from the downward API. It is `unset` when absent and `invalid` when not
+1-128 characters of `[A-Za-z0-9-._:]`. The record never changes what is loaded,
+never fails startup and contains no key material.
+
+When TLS is enabled, KeyRack also polls the server certificate's modification
+time every 30 seconds. When the file changes and its leaf differs from the last
+observed one, a warning reports the on-disk leaf's SHA-256 and notAfter next to
+the leaf read at startup, with "not applied until restart". This is a disk
+observation only, not a reload. Key-only changes and replacements that keep the
+timestamp are not guaranteed to be noticed.
 
 ### Audit tamper evidence and authenticity
 

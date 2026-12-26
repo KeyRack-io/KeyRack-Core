@@ -85,7 +85,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             &tls_cfg.server_key,
         );
         tokio::spawn(reloader.watch_loop(std::time::Duration::from_secs(30)));
-        tracing::info!("TLS cert hot-reload watcher started (polling every 30s)");
+        tracing::info!(
+            "TLS certificate change watcher started (polling every 30s; restart to apply)"
+        );
     }
 
     let rest_cancel = cancel.clone();
@@ -106,6 +108,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let cert_pem = tokio::fs::read(&tls_cfg.server_cert)
                 .await
                 .expect("failed to read TLS server certificate");
+            keyrack_service::tls_readback::record("grpc_server", &cert_pem);
             let key_pem = tokio::fs::read(&tls_cfg.server_key)
                 .await
                 .expect("failed to read TLS server key");

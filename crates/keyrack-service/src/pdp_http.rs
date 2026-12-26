@@ -59,6 +59,7 @@ impl HttpPdpClient {
             let mut id_pem = std::fs::read(cert_path).map_err(|e| {
                 KeyRackError::Other(format!("failed to read PDP client cert {cert_path}: {e}"))
             })?;
+            crate::tls_readback::record("pdp_client", &id_pem);
             let key_pem = std::fs::read(key_path).map_err(|e| {
                 KeyRackError::Other(format!("failed to read PDP client key {key_path}: {e}"))
             })?;
