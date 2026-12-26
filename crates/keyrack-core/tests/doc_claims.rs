@@ -515,14 +515,12 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
             }
         }
         // A wrapped-hierarchy claim needs its one-level scope in the same
-        // paragraph: a wrapped key cannot yet wrap children.
-        for paragraph in text.split("\n\n") {
-            if wrapping_claim_unscoped(paragraph) {
-                violations.push(format!(
-                    "WRAPPING_SCOPE: {} must scope a wrapped key hierarchy to one level",
-                    path.display()
-                ));
-            }
+        // prose unit: a wrapped key cannot yet wrap children.
+        for _ in 0..wrapping_violations(&text) {
+            violations.push(format!(
+                "WRAPPING_SCOPE: {} must scope a wrapped key hierarchy to one level",
+                path.display()
+            ));
         }
         // A categorical backend-custody assertion needs its exportability
         // bound in the same paragraph, not somewhere else on the page.
@@ -551,10 +549,116 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
     );
 }
 
-/// Whether a lowercased paragraph claims a wrapped (KEK) key hierarchy without
+/// HTML/Astro block elements that start a new prose unit.
+const UNIT_OPEN: [&str; 10] = [
+    "<article",
+    "<div",
+    "<section",
+    "<li",
+    "<ul",
+    "<ol",
+    "<table",
+    "<tr",
+    "<td",
+    "<blockquote",
+];
+/// HTML/Astro block elements whose end closes the current prose unit.
+const UNIT_CLOSE: [&str; 11] = [
+    "</p>",
+    "</article>",
+    "</div>",
+    "</section>",
+    "</li>",
+    "</ul>",
+    "</ol>",
+    "</table>",
+    "</tr>",
+    "</td>",
+    "</blockquote>",
+];
+
+/// Whether a unit holds only headings (Markdown `#` lines or `<hN>…</hN>` lines).
+fn heading_only(unit: &str) -> bool {
+    let mut lines = unit
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .peekable();
+    lines.peek().is_some()
+        && lines.all(|line| {
+            line.starts_with('#')
+                || (line.starts_with("<h")
+                    && line
+                        .as_bytes()
+                        .get(2)
+                        .is_some_and(|level| (b'1'..=b'6').contains(level))
+                    && line.ends_with('>')
+                    && line.contains("</h"))
+        })
+}
+
+/// Split documentation text into prose units: a unit ends at a blank or
+/// whitespace-only line (CR, LF or CRLF), before an HTML block element opens
+/// and after a paragraph or block element closes. A unit holding only
+/// headings is joined to the next unit, so a heading and its own body (for
+/// example a card's title and text) are checked together.
+fn prose_units(text: &str) -> Vec<String> {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut raw = Vec::new();
+    let mut current = String::new();
+    let flush = |current: &mut String, raw: &mut Vec<String>| {
+        let unit = current.trim();
+        if !unit.is_empty() {
+            raw.push(unit.to_owned());
+        }
+        current.clear();
+    };
+    for line in text.split('\n') {
+        if line.trim().is_empty() {
+            flush(&mut current, &mut raw);
+            continue;
+        }
+        let mut rest = line;
+        while let Some(next) = rest.chars().next() {
+            if UNIT_OPEN.iter().any(|tag| rest.starts_with(tag))
+                && !current.trim().is_empty()
+                && !heading_only(&current)
+            {
+                flush(&mut current, &mut raw);
+            }
+            if let Some(tag) = UNIT_CLOSE.iter().find(|tag| rest.starts_with(**tag)) {
+                current.push_str(tag);
+                rest = &rest[tag.len()..];
+                flush(&mut current, &mut raw);
+                continue;
+            }
+            current.push(next);
+            rest = &rest[next.len_utf8()..];
+        }
+        current.push('\n');
+    }
+    flush(&mut current, &mut raw);
+    let mut units = Vec::new();
+    let mut headings = String::new();
+    for unit in raw {
+        if heading_only(&unit) {
+            headings.push_str(&unit);
+            headings.push('\n');
+        } else {
+            units.push(format!("{headings}{unit}"));
+            headings.clear();
+        }
+    }
+    if !headings.is_empty() {
+        units.push(headings);
+    }
+    units
+}
+
+/// Whether a lowercased prose unit claims a wrapped (KEK) key hierarchy without
 /// stating that wrapping is one level deep.
-fn wrapping_claim_unscoped(paragraph: &str) -> bool {
-    let flat = paragraph.split_whitespace().collect::<Vec<_>>().join(" ");
+fn wrapping_claim_unscoped(unit: &str) -> bool {
+    let flat = unit.split_whitespace().collect::<Vec<_>>().join(" ");
     let claim = [
         "kek-wrapping",
         "kek wrapping",
@@ -569,21 +673,63 @@ fn wrapping_claim_unscoped(paragraph: &str) -> bool {
     claim && !scoped
 }
 
+/// Number of prose units in lowercased `text` with an unscoped wrapping claim.
+fn wrapping_violations(text: &str) -> usize {
+    prose_units(text)
+        .iter()
+        .filter(|unit| wrapping_claim_unscoped(unit))
+        .count()
+}
+
 #[test]
-fn wrapping_rule_requires_the_one_level_scope() {
-    assert!(wrapping_claim_unscoped(
-        "kek-wrapping hierarchy with namespace-scoped rules and cascade operations."
-    ));
-    assert!(wrapping_claim_unscoped("<h3>hierarchical key trees</h3>"));
-    assert!(!wrapping_claim_unscoped(
-        "<h3>hierarchical key trees</h3>\n<p>parent-child keys with namespace-scoped \
-         rules and cascade operations; one level of parent wrapping where the \
-         provider enables it.</p>"
-    ));
-    assert!(!wrapping_claim_unscoped(
-        "a single-level kek wrapping hierarchy inside one provider"
-    ));
-    assert!(!wrapping_claim_unscoped("key rotation and cascade disable"));
+fn wrapping_rule_requires_the_one_level_scope_in_the_same_unit() {
+    for (case, text, expected) in [
+        (
+            "adjacent cards: a qualifier in another card does not count",
+            "<article><h3>hierarchical key trees</h3><p>kek-wrapping hierarchy.</p></article>\
+             <article><h3>other</h3><p>one level of wrapping.</p></article>",
+            1,
+        ),
+        (
+            "same card: heading and body form one unit",
+            "<article>\n<div class=\"f-icon\">t</div>\n<h3>hierarchical key trees</h3>\n\
+             <p>parent-child keys; one level of parent wrapping.</p>\n</article>",
+            0,
+        ),
+        (
+            "crlf blank line separates paragraphs",
+            "a kek-wrapping hierarchy.\r\n\r\nwrapping is one level deep.",
+            1,
+        ),
+        (
+            "whitespace-only line separates paragraphs",
+            "a kek-wrapping hierarchy.\n   \nwrapping is one level deep.",
+            1,
+        ),
+        (
+            "markdown heading attaches to its body",
+            "## hierarchical key trees\n\nparent-child keys with one level of wrapping.",
+            0,
+        ),
+        (
+            "markdown heading with an unscoped body",
+            "## hierarchical key trees\n\nparent-child keys.\n\none level elsewhere.",
+            1,
+        ),
+        (
+            "list items are separate units",
+            "<ul><li>kek-wrapping hierarchy</li><li>one level</li></ul>",
+            1,
+        ),
+        (
+            "one markdown paragraph across lines",
+            "a kek-wrapping hierarchy,\nwrapped one level deep.",
+            0,
+        ),
+        ("unrelated text", "key rotation and cascade disable", 0),
+    ] {
+        assert_eq!(wrapping_violations(text), expected, "{case}");
+    }
 }
 
 /// Whether `text` says a demo is not run in CI. Line wraps and repeated
