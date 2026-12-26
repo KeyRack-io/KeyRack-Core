@@ -14,8 +14,9 @@ All notable changes to KeyRack will be documented in this file.
   configuration is built: the leaf DER SHA-256, `notAfter` and an optional pod
   generation from `KEYRACK_POD_GENERATION`.
 - The TLS certificate watcher no longer logs "reloaded" on its first poll or
-  on any change. It reports an on-disk change next to the leaf read at startup
-  as "not applied until restart". Certificates still require a restart.
+  on any change. It compares the certificate on disk with the leaf it read at
+  startup: a different leaf is reported as needing a restart, a return to the
+  startup leaf as needing none. Certificates still require a restart.
 
 ## [0.5.0] — 2026-11-30
 

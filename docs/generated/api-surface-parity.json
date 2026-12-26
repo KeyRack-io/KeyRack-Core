@@ -5,7 +5,7 @@
     "conformance/api-surface/contract.json": "b3c43471dc4fe97d58c23c584a4fca19aa371cf50c434d109ecfc85286145f04",
     "crates/keyrack-service/src/bin/keyrack-softhsm-init.rs": "9671d4404992421733f72a59397e0f5bfe08a1b89311f2cf2c5ec28f45a07529",
     "crates/keyrack-service/src/cache.rs": "74e0bd82aa73f6a10a70a40a8a8af896e0178e585f0e6f4b0f9527cbda9715f9",
-    "crates/keyrack-service/src/cert_reload.rs": "3850d33f13f36b53298fc700cc54036ff9a985cb4245897429b685de1e64cbf1",
+    "crates/keyrack-service/src/cert_reload.rs": "ef5232ad3e99d84aab791d2b797fd24d7cdfd4055a5b8c53cdb273d65c762d99",
     "crates/keyrack-service/src/compromise.rs": "55150daeb0580bd286c9c0827af7457a600f3f4d1611b1cdb9f2a05370232a31",
     "crates/keyrack-service/src/config.rs": "0174cf3847a874fffebe5c7e6fdb9b8ecc3ba78c908ee2ea918a75c97794b108",
     "crates/keyrack-service/src/convert.rs": "f73f56e730607b3e90152329cc7c0ea0b800dbfa293b47a9b5b699c4f65f77d6",
