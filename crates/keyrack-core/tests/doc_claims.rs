@@ -381,7 +381,7 @@ fn covers_every_operation(line: &str) -> bool {
             return false;
         }
         let rest = &line[at + "every ".len()..];
-        let rest = ["grpc/rest ", "grpc ", "rest "]
+        let rest = ["grpc/rest ", "grpc ", "rest ", "keyrack "]
             .iter()
             .find_map(|p| rest.strip_prefix(p))
             .unwrap_or(rest);
@@ -900,6 +900,8 @@ fn every_operation_rule_accepts_qualified_wording() {
         "always_allow bypasses authorization for every request."
     ));
     assert!(claims("Every operation is authorized by the PDP."));
+    assert!(claims("Every KeyRack operation emits an audit event."));
+    assert!(!claims("Key operations emit audit events."));
     assert!(claims("Authorization is checked for every\noperation."));
 }
 

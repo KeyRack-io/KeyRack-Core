@@ -67,7 +67,7 @@ Cedar policies permit only known principals (`tenant-a-admin`, `tenant-b-admin`)
 An unknown principal (`tenant-b-intruder`) receives an implicit DENY — no matching permit rule exists.
 
 ### 3. Signed Audit Events
-Every KeyRack operation emits a signed audit event to NATS. To observe them:
+Key operations emit signed audit events to NATS. To observe them:
 
 ```bash
 # Subscribe to all audit events using a nats-box one-off container
