@@ -193,20 +193,18 @@ mod tests {
     }
 
     #[test]
-    fn classifies_disk_leaf_against_the_startup_observation() {
+    fn classifies_disk_leaf_against_the_built_leaf() {
         assert_eq!(
             classify(Some("a"), Some("a")),
-            DiskObservation::MatchesStartup
+            DiskObservation::MatchesBuilt
         );
         assert_eq!(
             classify(Some("a"), Some("b")),
-            DiskObservation::DiffersFromStartup
+            DiskObservation::DiffersFromBuilt
         );
-        assert_eq!(
-            classify(None, Some("b")),
-            DiskObservation::DiffersFromStartup
-        );
+        assert_eq!(classify(None, Some("b")), DiskObservation::BuiltUnknown);
         assert_eq!(classify(Some("a"), None), DiskObservation::Unreadable);
+        assert_eq!(classify(None, None), DiskObservation::Unreadable);
     }
 
     fn set_mtime(path: &std::path::Path, seconds_ahead: u64) {
