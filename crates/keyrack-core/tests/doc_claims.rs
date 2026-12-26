@@ -514,6 +514,16 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
                 ));
             }
         }
+        // A wrapped-hierarchy claim needs its one-level scope in the same
+        // paragraph: a wrapped key cannot yet wrap children.
+        for paragraph in text.split("\n\n") {
+            if wrapping_claim_unscoped(paragraph) {
+                violations.push(format!(
+                    "WRAPPING_SCOPE: {} must scope a wrapped key hierarchy to one level",
+                    path.display()
+                ));
+            }
+        }
         // A categorical backend-custody assertion needs its exportability
         // bound in the same paragraph, not somewhere else on the page.
         for paragraph in text.split("\n\n") {
@@ -539,6 +549,41 @@ fn release_claims_do_not_overstate_shipped_capabilities() {
         "release claim violation(s):\n{}",
         violations.join("\n")
     );
+}
+
+/// Whether a lowercased paragraph claims a wrapped (KEK) key hierarchy without
+/// stating that wrapping is one level deep.
+fn wrapping_claim_unscoped(paragraph: &str) -> bool {
+    let flat = paragraph.split_whitespace().collect::<Vec<_>>().join(" ");
+    let claim = [
+        "kek-wrapping",
+        "kek wrapping",
+        "wrapping hierarchy",
+        "hierarchical key tree",
+    ]
+    .iter()
+    .any(|phrase| flat.contains(phrase));
+    let scoped = ["one level", "one-level", "single level", "single-level"]
+        .iter()
+        .any(|phrase| flat.contains(phrase));
+    claim && !scoped
+}
+
+#[test]
+fn wrapping_rule_requires_the_one_level_scope() {
+    assert!(wrapping_claim_unscoped(
+        "kek-wrapping hierarchy with namespace-scoped rules and cascade operations."
+    ));
+    assert!(wrapping_claim_unscoped("<h3>hierarchical key trees</h3>"));
+    assert!(!wrapping_claim_unscoped(
+        "<h3>hierarchical key trees</h3>\n<p>parent-child keys with namespace-scoped \
+         rules and cascade operations; one level of parent wrapping where the \
+         provider enables it.</p>"
+    ));
+    assert!(!wrapping_claim_unscoped(
+        "a single-level kek wrapping hierarchy inside one provider"
+    ));
+    assert!(!wrapping_claim_unscoped("key rotation and cascade disable"));
 }
 
 /// Whether `text` says a demo is not run in CI. Line wraps and repeated
