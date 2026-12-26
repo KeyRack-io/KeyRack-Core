@@ -577,39 +577,56 @@ const UNIT_CLOSE: [&str; 11] = [
     "</blockquote>",
 ];
 
-/// Whether a unit holds only headings (Markdown `#` lines or `<hN>…</hN>` lines).
+/// Whether a line is one or more complete HTML headings and nothing else:
+/// `<hN …>…</hN>` repeated, with no other element or text around them.
+fn html_headings_only(line: &str) -> bool {
+    let mut rest = line.trim();
+    if rest.is_empty() {
+        return false;
+    }
+    while !rest.is_empty() {
+        let Some(level) = rest
+            .strip_prefix("<h")
+            .and_then(|tail| tail.chars().next())
+            .filter(|level| ('1'..='6').contains(level))
+        else {
+            return false;
+        };
+        let close = format!("</h{level}>");
+        let Some(end) = rest.find(&close) else {
+            return false;
+        };
+        rest = rest[end + close.len()..].trim_start();
+    }
+    true
+}
+
+/// Whether a unit holds only headings: every line is a Markdown `#` heading or
+/// complete HTML headings with nothing else on the line.
 fn heading_only(unit: &str) -> bool {
     let mut lines = unit
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .peekable();
-    lines.peek().is_some()
-        && lines.all(|line| {
-            line.starts_with('#')
-                || (line.starts_with("<h")
-                    && line
-                        .as_bytes()
-                        .get(2)
-                        .is_some_and(|level| (b'1'..=b'6').contains(level))
-                    && line.ends_with('>')
-                    && line.contains("</h"))
-        })
+    lines.peek().is_some() && lines.all(|line| line.starts_with('#') || html_headings_only(line))
 }
 
 /// Split documentation text into prose units: a unit ends at a blank or
 /// whitespace-only line (CR, LF or CRLF), before an HTML block element opens
 /// and after a paragraph or block element closes. A unit holding only
 /// headings is joined to the next unit, so a heading and its own body (for
-/// example a card's title and text) are checked together.
+/// example a card's title and text) are checked together; an HTML block
+/// opening is a barrier, so a pending heading never joins a new block.
 fn prose_units(text: &str) -> Vec<String> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    let mut raw = Vec::new();
+    // `None` marks a block barrier between raw units.
+    let mut raw: Vec<Option<String>> = Vec::new();
     let mut current = String::new();
-    let flush = |current: &mut String, raw: &mut Vec<String>| {
+    let flush = |current: &mut String, raw: &mut Vec<Option<String>>| {
         let unit = current.trim();
         if !unit.is_empty() {
-            raw.push(unit.to_owned());
+            raw.push(Some(unit.to_owned()));
         }
         current.clear();
     };
@@ -620,11 +637,9 @@ fn prose_units(text: &str) -> Vec<String> {
         }
         let mut rest = line;
         while let Some(next) = rest.chars().next() {
-            if UNIT_OPEN.iter().any(|tag| rest.starts_with(tag))
-                && !current.trim().is_empty()
-                && !heading_only(&current)
-            {
+            if UNIT_OPEN.iter().any(|tag| rest.starts_with(tag)) {
                 flush(&mut current, &mut raw);
+                raw.push(None);
             }
             if let Some(tag) = UNIT_CLOSE.iter().find(|tag| rest.starts_with(**tag)) {
                 current.push_str(tag);
@@ -641,12 +656,17 @@ fn prose_units(text: &str) -> Vec<String> {
     let mut units = Vec::new();
     let mut headings = String::new();
     for unit in raw {
-        if heading_only(&unit) {
-            headings.push_str(&unit);
-            headings.push('\n');
-        } else {
-            units.push(format!("{headings}{unit}"));
-            headings.clear();
+        match unit {
+            None => {
+                if !headings.is_empty() {
+                    units.push(std::mem::take(&mut headings));
+                }
+            }
+            Some(unit) if heading_only(&unit) => {
+                headings.push_str(&unit);
+                headings.push('\n');
+            }
+            Some(unit) => units.push(format!("{}{unit}", std::mem::take(&mut headings))),
         }
     }
     if !headings.is_empty() {
@@ -725,6 +745,26 @@ fn wrapping_rule_requires_the_one_level_scope_in_the_same_unit() {
             "one markdown paragraph across lines",
             "a kek-wrapping hierarchy,\nwrapped one level deep.",
             0,
+        ),
+        (
+            "compact heading and body do not borrow a later paragraph",
+            "<h3>hierarchical key trees</h3><p>parent-child keys.</p>\n<p>one level of wrapping.</p>",
+            1,
+        ),
+        (
+            "multiline html heading with its body",
+            "<h3>\nhierarchical key trees\n</h3>\n<p>one level of wrapping.</p>",
+            0,
+        ),
+        (
+            "multiline html heading then a blank line stands alone",
+            "<h3>\nhierarchical key trees\n</h3>\n\n<p>one level of wrapping.</p>",
+            1,
+        ),
+        (
+            "pending heading does not join another card",
+            "<h3>hierarchical key trees</h3>\n<article><p>one level of wrapping.</p></article>",
+            1,
         ),
         ("unrelated text", "key rotation and cascade disable", 0),
     ] {
