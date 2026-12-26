@@ -1039,8 +1039,11 @@ time every 30 seconds and compares the certificate on disk with the leaf the
 gRPC server built its TLS configuration from (`built_leaf_sha256`, recorded
 after a successful build). A different leaf is reported as a warning that a
 restart is needed to use it; the built leaf again is reported as needing no
-restart. Until a build is recorded, a change is reported against the initial
-disk observation (`startup_disk_leaf_sha256`) with restart necessity unknown.
+restart. While the built leaf is unavailable to the watcher, a change is
+reported with the initial disk observation (`startup_disk_leaf_sha256`) and
+restart necessity unknown. Reporting is event-only: a report follows a change
+of the file's modification time and leaf, and a report made while the built
+leaf was unavailable is not repeated once it becomes available.
 Certificate metadata is reported even when the key file cannot be read. This
 is a disk observation only, never a reload. Key-only changes and replacements
 that keep the timestamp are not guaranteed to be noticed.

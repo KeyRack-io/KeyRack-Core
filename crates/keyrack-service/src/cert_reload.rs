@@ -27,8 +27,14 @@
 //! - a different leaf is reported as needing a restart to be used, because
 //!   `tonic`'s `ServerTlsConfig` cannot swap credentials on a running listener;
 //! - the built leaf again is reported as needing no restart;
-//! - while no build has been recorded, a change is reported against the
-//!   initial disk observation only, with restart necessity unknown.
+//! - while the built leaf is unavailable to the watcher, a change is reported
+//!   with the initial disk observation alongside and restart necessity unknown.
+//!
+//! Reporting is event-only: a report is emitted when the file's modification
+//! time and leaf digest change. A report made while the built leaf was
+//! unavailable is not re-issued when it becomes available; the next disk change
+//! is classified against the built leaf. Each report reads the built leaf once
+//! and uses that single value for both its classification and its fields.
 //!
 //! Certificate metadata is reported whether or not the key file can be read.
 //! New bytes are still broadcast on the `watch` channel for a future consumer
@@ -65,7 +71,7 @@ enum DiskObservation {
     MatchesBuilt,
     /// A different leaf than the built configuration: only a restart uses it.
     DiffersFromBuilt,
-    /// No built leaf is recorded, so restart necessity is unknown.
+    /// The built leaf is unavailable to the watcher, so restart necessity is unknown.
     BuiltUnknown,
     /// The certificate could not be read or decoded.
     Unreadable,
@@ -150,9 +156,11 @@ impl CertReloader {
         let disk_sha256 = on_disk.map(|leaf| leaf.sha256.as_str());
         let disk_leaf_sha256 = disk_sha256.unwrap_or("unreadable");
         let disk_not_after = on_disk.map_or("unreadable", |leaf| leaf.not_after.as_str());
-        let built_leaf_sha256 = self.built.get().unwrap_or("unknown");
+        // One read of the built leaf decides the event and fills its fields.
+        let built = self.built.get();
+        let built_leaf_sha256 = built.unwrap_or("unavailable");
         let startup_disk_leaf_sha256 = self.startup_disk_sha256.as_deref().unwrap_or("unreadable");
-        match classify(self.built.get(), disk_sha256) {
+        match classify(built, disk_sha256) {
             DiskObservation::DiffersFromBuilt => tracing::warn!(
                 disk_leaf_sha256,
                 disk_not_after,
@@ -171,8 +179,8 @@ impl CertReloader {
                 disk_leaf_sha256,
                 disk_not_after,
                 startup_disk_leaf_sha256,
-                "TLS server certificate on disk changed since the initial disk observation; \
-                 no server build is recorded, so restart necessity is unknown"
+                "TLS server certificate file changed on disk; the built server leaf is \
+                 unavailable to this watcher, so restart necessity is unknown"
             ),
             DiskObservation::Unreadable => tracing::warn!(
                 built_leaf_sha256,
@@ -220,16 +228,25 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(400)).await;
     }
 
+    /// The single log line that carries `message`, so fields are bound to one event.
+    fn event_line(text: &str, message: &str) -> String {
+        let lines: Vec<&str> = text.lines().filter(|line| line.contains(message)).collect();
+        assert_eq!(lines.len(), 1, "expected one '{message}' event in:\n{text}");
+        lines[0].to_owned()
+    }
+
     #[tokio::test]
     async fn restart_necessity_is_judged_only_against_the_built_leaf() {
         let dir = std::env::temp_dir().join(format!("keyrack-cert-diff-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (cert_path, key_path) = (dir.join("tls.crt"), dir.join("tls.key"));
-        let first = pem("first.test");
-        let second = pem("second.test");
-        let first_sha = leaf_record(&first).unwrap().sha256;
-        let second_sha = leaf_record(&second).unwrap().sha256;
-        std::fs::write(&cert_path, &first).unwrap();
+        // The startup disk leaf (A) and the built leaf (B) differ, as when the file
+        // is replaced between the watcher's first read and the server build.
+        let (startup_pem, built_pem, other_pem) = (pem("a.test"), pem("b.test"), pem("c.test"));
+        let sha = |pem: &[u8]| leaf_record(pem).unwrap().sha256;
+        let (startup_sha, built_sha, other_sha) =
+            (sha(&startup_pem), sha(&built_pem), sha(&other_pem));
+        std::fs::write(&cert_path, &startup_pem).unwrap();
         std::fs::write(&key_path, b"not read for readback").unwrap();
         let (logs, guard) = crate::tls_readback::capture::start();
         let built = BuiltLeaf::default();
@@ -240,39 +257,51 @@ mod tests {
         );
         let task = tokio::spawn(watcher.watch_loop(Duration::from_millis(10)));
 
-        // Before any build is recorded: a change, with restart necessity unknown.
-        std::fs::write(&cert_path, &second).unwrap();
+        // Built leaf unavailable: restart necessity unknown, never a restart claim.
+        std::fs::write(&cert_path, &other_pem).unwrap();
         set_mtime(&cert_path, 5);
         settle().await;
-        let text = logs.text();
-        assert!(text.contains("restart necessity is unknown"), "{text}");
-        assert!(!text.contains("a restart is needed"), "{text}");
+        let line = event_line(&logs.text(), "restart necessity is unknown");
+        assert!(
+            line.contains(&format!("disk_leaf_sha256=\"{other_sha}\"")),
+            "{line}"
+        );
+        assert!(
+            line.contains(&format!("startup_disk_leaf_sha256=\"{startup_sha}\"")),
+            "{line}"
+        );
 
-        // The server built from the first leaf; the key file is gone. The second
-        // leaf on disk differs from the built one and is still reported.
-        built.set(&first_sha);
+        // Built from B; the key file is gone. B on disk needs no restart ...
+        built.set(&built_sha);
         std::fs::remove_file(&key_path).unwrap();
-        std::fs::write(&cert_path, &first).unwrap();
+        std::fs::write(&cert_path, &built_pem).unwrap();
         set_mtime(&cert_path, 10);
         settle().await;
+        let line = event_line(&logs.text(), "no restart needed for it");
         assert!(
-            logs.text().contains("no restart needed for it"),
-            "{}",
-            logs.text()
+            line.contains(&format!("disk_leaf_sha256=\"{built_sha}\"")),
+            "{line}"
         );
-        std::fs::write(&cert_path, &second).unwrap();
+        assert!(
+            line.contains(&format!("built_leaf_sha256=\"{built_sha}\"")),
+            "{line}"
+        );
+
+        // ... and A, the startup disk leaf, differs from the built B: restart needed.
+        std::fs::write(&cert_path, &startup_pem).unwrap();
         set_mtime(&cert_path, 15);
         settle().await;
         let text = logs.text();
-        assert!(text.contains("a restart is needed to use it"), "{text}");
+        let line = event_line(&text, "a restart is needed to use it");
         assert!(
-            text.contains(&format!("disk_leaf_sha256=\"{second_sha}\"")),
-            "{text}"
+            line.contains(&format!("disk_leaf_sha256=\"{startup_sha}\"")),
+            "{line}"
         );
         assert!(
-            text.contains(&format!("built_leaf_sha256=\"{first_sha}\"")),
-            "{text}"
+            line.contains(&format!("built_leaf_sha256=\"{built_sha}\"")),
+            "{line}"
         );
+        assert!(!text.contains("unavailable\""), "{text}");
         task.abort();
         drop(guard);
         let _ = std::fs::remove_dir_all(&dir);
