@@ -616,8 +616,9 @@ fn heading_only(unit: &str) -> bool {
 /// whitespace-only line (CR, LF or CRLF), before an HTML block element opens
 /// and after a paragraph or block element closes. A unit holding only
 /// headings is joined to the next unit, so a heading and its own body (for
-/// example a card's title and text) are checked together; an HTML block
-/// opening is a barrier, so a pending heading never joins a new block.
+/// example a card's title and text) are checked together. An HTML block
+/// opening is a barrier and a separate later heading ends the association, so
+/// a pending heading never joins a new block or a sibling heading's body.
 fn prose_units(text: &str) -> Vec<String> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     // `None` marks a block barrier between raw units.
@@ -663,6 +664,11 @@ fn prose_units(text: &str) -> Vec<String> {
                 }
             }
             Some(unit) if heading_only(&unit) => {
+                // A separate peer heading ends the pending one, which is then
+                // checked on its own instead of borrowing a later body.
+                if !headings.is_empty() {
+                    units.push(std::mem::take(&mut headings));
+                }
                 headings.push_str(&unit);
                 headings.push('\n');
             }
@@ -765,6 +771,16 @@ fn wrapping_rule_requires_the_one_level_scope_in_the_same_unit() {
             "pending heading does not join another card",
             "<h3>hierarchical key trees</h3>\n<article><p>one level of wrapping.</p></article>",
             1,
+        ),
+        (
+            "sibling headings do not chain to a later body",
+            "## hierarchical key trees\n\n## other\n\none level of wrapping.",
+            1,
+        ),
+        (
+            "consecutive heading lines stay one heading unit",
+            "## hierarchical key trees\n### details\n\nparent-child keys, one level of wrapping.",
+            0,
         ),
         ("unrelated text", "key rotation and cascade disable", 0),
     ] {
