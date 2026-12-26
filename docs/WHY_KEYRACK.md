@@ -77,7 +77,7 @@ Three deployment patterns:
 
 ### Cryptographic audit trail
 
-Every KeyRack operation emits an audit event containing:
+Key operations emit audit events containing:
 
 - Ed25519 signature over the event payload (opt-in; enabling it requires a persistent `audit_signing_key_path`, or an explicit `audit_signing_key_ephemeral: true` for throwaway development keys)
 - BLAKE3 hash-chain linking each event to its predecessor
