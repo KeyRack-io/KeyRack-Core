@@ -9,9 +9,10 @@ All notable changes to KeyRack will be documented in this file.
 - `keyrack-cedar-pdp` reloads its policy file on `SIGHUP`. A file that cannot be
   read or parsed is rejected, and the policies already loaded stay in force.
   Earlier documentation described hot-reload that nothing triggered.
-- `keyrack-service` logs a `TLS leaf loaded` record at startup for the gRPC
-  server certificate and the PDP client certificate: the leaf DER SHA-256,
-  `notAfter` and an optional pod generation from `KEYRACK_POD_GENERATION`.
+- `keyrack-service` logs a `TLS leaf built into TLS configuration` record for
+  the gRPC server certificate and the PDP client certificate once each TLS
+  configuration is built: the leaf DER SHA-256, `notAfter` and an optional pod
+  generation from `KEYRACK_POD_GENERATION`.
 - The TLS certificate watcher no longer logs "reloaded" on its first poll or
   on any change. It reports an on-disk change next to the leaf read at startup
   as "not applied until restart". Certificates still require a restart.

@@ -108,7 +108,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let cert_pem = tokio::fs::read(&tls_cfg.server_cert)
                 .await
                 .expect("failed to read TLS server certificate");
-            keyrack_service::tls_readback::record("grpc_server", &cert_pem);
+            let leaf = keyrack_service::tls_readback::observe("grpc_server", &cert_pem);
             let key_pem = tokio::fs::read(&tls_cfg.server_key)
                 .await
                 .expect("failed to read TLS server key");
@@ -125,6 +125,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             builder = builder.tls_config(tls).expect("invalid TLS configuration");
+            leaf.emit();
             tracing::info!("TLS enabled on gRPC server");
 
             // Peer certificates reach the authenticator via
