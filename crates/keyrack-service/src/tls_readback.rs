@@ -276,12 +276,10 @@ mod tests {
     }
 
     #[test]
-    fn skips_private_key_blocks_and_never_reads_them() {
+    fn skips_non_certificate_blocks() {
         let leaf = cert((0x17, "270101000000Z"), true, 0);
-        // A non-certificate PEM block (label built at runtime: no key literal in source).
-        let label = ["PRIVATE", "KEY"].join(" ");
-        let mut bundle =
-            format!("-----BEGIN {label}-----\nAAAA\n-----END {label}-----\n").into_bytes();
+        // A non-certificate PEM block before the leaf must be skipped.
+        let mut bundle = b"-----BEGIN X509 CRL-----\nAAAA\n-----END X509 CRL-----\n".to_vec();
         bundle.extend(pem(&leaf));
         let record = leaf_record(&bundle).unwrap();
         assert_eq!(record.sha256, format!("{:x}", Sha256::digest(&leaf)));
