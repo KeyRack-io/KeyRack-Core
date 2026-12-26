@@ -1012,14 +1012,41 @@ grpc_keepalive:
 Keepalive prevents load-balancer idle timeouts and detects dead peers
 faster.
 
-### Certificate hot-reload
+### Certificate renewal and readback
 
-When TLS is enabled, KeyRack polls the server certificate's modification time
-every 30 seconds. A newer timestamp triggers a read of the certificate and key
-and a log notice. Key-only changes and replacements preserving the timestamp
-are not guaranteed to trigger detection. The running listener does not swap TLS
-credentials: restart after rotating the certificate, private key or client CA.
-Use a rolling restart where the deployment supports it.
+TLS credentials are read once at startup: the gRPC server certificate, key and
+client CA, and the PDP client certificate and CA. The running process never
+swaps them. Restart after rotating any of them, as a rolling restart where the
+deployment supports it.
+
+Each load site observes the exact certificate bytes it read and, only after
+the TLS configuration has been built from them, logs one
+`TLS leaf built into TLS configuration` record: `certificate_role`
+(`grpc_server` or `pdp_client`), `leaf_sha256` (lowercase hex SHA-256 of the
+leaf DER), `not_after` (RFC 3339 UTC, from the same DER; `unparsed` if the
+validity is malformed) and `pod_generation`. The gRPC server and HTTP PDP
+client records appear at startup; the gRPC PDP client builds its TLS
+configuration on its first connection, so its record appears then. The pod
+generation comes from the optional `KEYRACK_POD_GENERATION` environment
+variable, set by the deployment (for example from the downward API): `unset`
+when absent, `invalid` when not 1-128 characters of `[A-Za-z0-9-._:]` or not
+valid UTF-8. A record covers local construction only: it does not show a
+handshake or peer acceptance. It never changes what is loaded, never fails
+startup and contains no key material.
+
+When TLS is enabled, KeyRack also polls the server certificate's modification
+time every 30 seconds and compares the certificate on disk with the leaf the
+gRPC server built its TLS configuration from (`built_leaf_sha256`, recorded
+after a successful build). A different leaf is reported as a warning that a
+restart is needed to use it; the built leaf again is reported as needing no
+restart. While the built leaf is unavailable to the watcher, a change is
+reported with the initial disk observation (`startup_disk_leaf_sha256`) and
+restart necessity unknown. Reporting is event-only: a report follows a change
+of the file's modification time and leaf, and a report made while the built
+leaf was unavailable is not repeated once it becomes available.
+Certificate metadata is reported even when the key file cannot be read. This
+is a disk observation only, never a reload. Key-only changes and replacements
+that keep the timestamp are not guaranteed to be noticed.
 
 ### Audit tamper evidence and authenticity
 

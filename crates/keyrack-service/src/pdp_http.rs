@@ -55,10 +55,12 @@ impl HttpPdpClient {
             builder = builder.add_root_certificate(cert);
         }
 
+        let mut leaf = None;
         if let (Some(cert_path), Some(key_path)) = (client_cert, client_key) {
             let mut id_pem = std::fs::read(cert_path).map_err(|e| {
                 KeyRackError::Other(format!("failed to read PDP client cert {cert_path}: {e}"))
             })?;
+            leaf = Some(crate::tls_readback::observe("pdp_client", &id_pem));
             let key_pem = std::fs::read(key_path).map_err(|e| {
                 KeyRackError::Other(format!("failed to read PDP client key {key_path}: {e}"))
             })?;
@@ -72,6 +74,9 @@ impl HttpPdpClient {
         let client = builder
             .build()
             .map_err(|e| KeyRackError::Other(format!("failed to build HTTP PDP client: {e}")))?;
+        if let Some(leaf) = leaf {
+            leaf.emit();
+        }
 
         Ok(Self {
             endpoint,

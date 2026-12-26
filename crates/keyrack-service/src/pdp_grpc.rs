@@ -38,6 +38,8 @@ pub struct GrpcPdpClient {
     timeout: Duration,
     channel: RwLock<Option<Channel>>,
     tls_config: Option<tonic::transport::ClientTlsConfig>,
+    /// Client leaf readback, emitted once the TLS configuration is first built.
+    leaf: std::sync::Mutex<Option<crate::tls_readback::LoadedLeaf>>,
 }
 
 impl GrpcPdpClient {
@@ -50,6 +52,7 @@ impl GrpcPdpClient {
     ) -> Result<Self> {
         let endpoint = endpoint.into();
 
+        let mut leaf = None;
         let tls_config = if ca_cert.is_some() || client_cert.is_some() {
             use tonic::transport::{Certificate, ClientTlsConfig, Identity};
 
@@ -64,6 +67,7 @@ impl GrpcPdpClient {
                 let cert_pem = std::fs::read(cert_path).map_err(|e| {
                     KeyRackError::Other(format!("failed to read PDP client cert: {e}"))
                 })?;
+                leaf = Some(crate::tls_readback::observe("pdp_client", &cert_pem));
                 let key_pem = std::fs::read(key_path).map_err(|e| {
                     KeyRackError::Other(format!("failed to read PDP client key: {e}"))
                 })?;
@@ -79,6 +83,7 @@ impl GrpcPdpClient {
             timeout,
             channel: RwLock::new(None),
             tls_config,
+            leaf: std::sync::Mutex::new(leaf),
         })
     }
 
@@ -101,6 +106,10 @@ impl GrpcPdpClient {
             ep = ep
                 .tls_config(tls.clone())
                 .map_err(|e| KeyRackError::Other(format!("PDP gRPC TLS config error: {e}")))?;
+            let pending = self.leaf.lock().ok().and_then(|mut slot| slot.take());
+            if let Some(leaf) = pending {
+                leaf.emit();
+            }
         }
 
         let channel = ep.connect().await.map_err(|e| {
