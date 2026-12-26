@@ -64,6 +64,11 @@ pub fn observe(role: &'static str, pem: &[u8]) -> LoadedLeaf {
 }
 
 impl LoadedLeaf {
+    /// SHA-256 of the observed leaf DER, if it was readable.
+    pub fn sha256(&self) -> Option<&str> {
+        self.leaf.as_ref().map(|leaf| leaf.sha256.as_str())
+    }
+
     /// Emit the record. Call only after the TLS configuration was built.
     pub fn emit(self) {
         let generation = pod_generation(std::env::var(POD_GENERATION_ENV));

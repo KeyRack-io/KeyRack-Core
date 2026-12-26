@@ -79,10 +79,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!(%grpc_addr, %rest_addr, "starting KeyRack gRPC + REST service");
 
+    // Set by the gRPC task once its TLS configuration is built from a leaf.
+    let built_server_leaf = keyrack_service::cert_reload::BuiltLeaf::default();
     if let Some(tls_cfg) = &config.tls {
         let (reloader, _cert_rx) = keyrack_service::cert_reload::CertReloader::new(
             &tls_cfg.server_cert,
             &tls_cfg.server_key,
+            built_server_leaf.clone(),
         );
         tokio::spawn(reloader.watch_loop(std::time::Duration::from_secs(30)));
         tracing::info!(
@@ -125,6 +128,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             builder = builder.tls_config(tls).expect("invalid TLS configuration");
+            if let Some(sha256) = leaf.sha256() {
+                built_server_leaf.set(sha256);
+            }
             leaf.emit();
             tracing::info!("TLS enabled on gRPC server");
 
