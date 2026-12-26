@@ -71,19 +71,20 @@ fn first_certificate_der(pem: &[u8]) -> Option<Vec<u8>> {
 /// Emit the startup record for one loaded leaf. Never fails.
 pub fn record(role: &'static str, pem: &[u8]) {
     let generation = pod_generation(std::env::var(POD_GENERATION_ENV).ok());
-    match leaf_record(pem) {
-        Some(leaf) => tracing::info!(
+    if let Some(leaf) = leaf_record(pem) {
+        tracing::info!(
             certificate_role = role,
             leaf_sha256 = %leaf.sha256,
             not_after = %leaf.not_after,
             pod_generation = %generation,
             "TLS leaf loaded"
-        ),
-        None => tracing::warn!(
+        );
+    } else {
+        tracing::warn!(
             certificate_role = role,
             pod_generation = %generation,
             "TLS leaf loaded but not readable for readback"
-        ),
+        );
     }
 }
 
