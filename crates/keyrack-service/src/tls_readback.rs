@@ -204,6 +204,48 @@ fn time(tag: u8, bytes: &[u8]) -> Option<String> {
     Some(moment.format("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
+/// Test-only log capture for readback boundary tests.
+#[cfg(test)]
+pub(crate) mod capture {
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    pub(crate) struct Capture(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Capture {
+        type Writer = Capture;
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    impl Capture {
+        pub(crate) fn text(&self) -> String {
+            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+        }
+    }
+
+    /// Capture this thread's events until the guard drops.
+    pub(crate) fn start() -> (Capture, tracing::subscriber::DefaultGuard) {
+        let capture = Capture::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(capture.clone())
+            .finish();
+        (capture, tracing::subscriber::set_default(subscriber))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,6 +335,81 @@ mod tests {
         let record = leaf_record(cert.pem().as_bytes()).unwrap();
         assert_eq!(record.sha256, format!("{:x}", Sha256::digest(cert.der())));
         assert_eq!(record.not_after, "2031-05-06T00:00:00Z");
+    }
+
+    fn write_client_identity(dir: &std::path::Path) -> (String, String) {
+        let params = rcgen::CertificateParams::new(vec!["pdp-client.test".into()]).unwrap();
+        let key = rcgen::KeyPair::generate().unwrap();
+        let cert = params.self_signed(&key).unwrap();
+        std::fs::write(dir.join("client.pem"), cert.pem()).unwrap();
+        std::fs::write(dir.join("client.key"), key.serialize_pem()).unwrap();
+        std::fs::write(dir.join("bad.key"), b"not a key").unwrap();
+        (
+            dir.join("client.pem").to_str().unwrap().to_owned(),
+            format!("{:x}", Sha256::digest(cert.der())),
+        )
+    }
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("keyrack-readback-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn http_pdp_client_emits_only_after_the_client_is_built() {
+        let dir = temp_dir("http");
+        let (cert, expected) = write_client_identity(&dir);
+        let bad = dir.join("bad.key");
+        let good = dir.join("client.key");
+        let build = |key: &std::path::Path| {
+            crate::pdp_http::HttpPdpClient::new(
+                "https://pdp.invalid/",
+                std::time::Duration::from_secs(1),
+                None,
+                Some(&cert),
+                Some(key.to_str().unwrap()),
+            )
+        };
+
+        let (logs, guard) = capture::start();
+        assert!(build(&bad).is_err());
+        drop(guard);
+        assert!(!logs.text().contains("TLS leaf built"), "{}", logs.text());
+
+        let (logs, guard) = capture::start();
+        assert!(build(&good).is_ok());
+        drop(guard);
+        let text = logs.text();
+        assert_eq!(
+            text.matches("TLS leaf built into TLS configuration")
+                .count(),
+            1,
+            "{text}"
+        );
+        assert!(text.contains("certificate_role=\"pdp_client\""), "{text}");
+        assert!(text.contains(&format!("leaf_sha256={expected}")), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grpc_pdp_client_emits_nothing_before_its_tls_configuration_is_built() {
+        let dir = temp_dir("grpc");
+        let (cert, _) = write_client_identity(&dir);
+        let good = dir.join("client.key");
+        let (logs, guard) = capture::start();
+        let client = crate::pdp_grpc::GrpcPdpClient::new(
+            "https://pdp.invalid:1",
+            std::time::Duration::from_secs(1),
+            None,
+            Some(&cert),
+            Some(good.to_str().unwrap()),
+        );
+        drop(guard);
+        assert!(client.is_ok());
+        assert!(!logs.text().contains("TLS leaf built"), "{}", logs.text());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
