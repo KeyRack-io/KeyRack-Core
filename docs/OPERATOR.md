@@ -1307,8 +1307,9 @@ If the two copies are from different moments:
   has its Transit key in Vault, but the restored service has no record of it.
   The key is reported as not found, and ciphertext made with it cannot be
   decrypted through KeyRack.
-- **Metadata newer than Vault:** a key whose Transit key is missing from the
-  restored Vault fails on use.
+- **Metadata newer than Vault:** if a key's Transit key is missing from the
+  restored Vault, ciphertext made with that original Transit key can no longer
+  be decrypted.
 - **Destroyed keys stay destroyed:** restoring older metadata does not bring
   back a Transit key that was deleted, unless Vault is restored to before the
   deletion as well.
