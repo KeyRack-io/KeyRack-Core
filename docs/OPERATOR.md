@@ -1303,10 +1303,10 @@ endpoint is a different thing: it exports key material and needs
 
 If the two copies are from different moments:
 
-- **Metadata older than Vault:** a key created after the metadata backup still
-  has its Transit key in Vault, but the restored service has no record of it.
-  The key is reported as not found, and ciphertext made with it cannot be
-  decrypted through KeyRack.
+- **Metadata older than Vault:** the restored service has no record of a key
+  created after the metadata backup, whether or not its Transit key is still
+  in the restored Vault. The key is reported as not found, and ciphertext made
+  with it cannot be decrypted through KeyRack.
 - **Metadata newer than Vault:** if a key's Transit key is missing from the
   restored Vault, ciphertext made with that original Transit key can no longer
   be decrypted.
@@ -1314,12 +1314,21 @@ If the two copies are from different moments:
   back a Transit key that was deleted, unless Vault is restored to before the
   deletion as well.
 
-The clean restore point is a quiesced pair: stop the service, back up the
-metadata, back up Vault, then start the service. If you must back up while the
-service runs, take the metadata backup first and the Vault backup second. Every
-key recorded in that metadata then existed in Vault when Vault was backed up,
-unless it was destroyed in between. Keys created in between exist only in Vault
-and are not used by the restored service.
+The clean restore point is a quiesced pair:
+
+1. Stop every service instance, and any other writer that changes these
+   Transit keys.
+2. Back up the metadata.
+3. Back up Vault with its storage backend's supported snapshot procedure.
+4. Start the service again.
+
+A backup taken while the service runs is best effort, not a consistent restore
+point. If you must take one, take the metadata backup first and the Vault
+backup second. A key recorded in that metadata is usable after a restore only
+if its original Transit key survives in the Vault snapshot: a key destroyed in
+between, or material the snapshot did not capture consistently, cannot be
+used. Keys created in between are not recorded in that metadata and are not
+used by the restored service.
 
 After a restore, check readiness and decrypt a known ciphertext from before the
 backup. [Live Vault provider tests](VAULT_PROVIDER_TESTS.md#restart-and-metadata-restore)
