@@ -6,9 +6,10 @@ Usage:
     python sensor.py --keyrack-url http://raspberrypi:8080 --token my-secret-token
 
 This script:
-  1. Creates (or reuses) an AES-256 encryption key on KeyRack.
+  1. Creates an AES-256 encryption key on KeyRack, or reuses the one saved
+     in the key file by an earlier run.
   2. Simulates periodic temperature sensor readings.
-  3. Encrypts each reading via the KeyRack /encrypt endpoint.
+  3. Encrypts each reading via the KeyRack actions-encrypt endpoint.
   4. Stores encrypted readings locally in a JSON file.
   5. Decrypts and displays readings on demand.
 """
@@ -28,10 +29,15 @@ except ImportError:
 
 DEFAULT_URL = "http://localhost:8080"
 STORAGE_FILE = Path("encrypted_readings.json")
+KEY_FILE = Path("keyrack_key_id")
 
 
 def create_or_get_key(base_url: str, token: str, description: str) -> str:
-    """Create a new AES-256 key and return its ID."""
+    """Return the saved key ID, or create a new AES-256 key and save its ID."""
+    if KEY_FILE.exists():
+        key_id = KEY_FILE.read_text().strip()
+        print(f"[keyrack] Reusing key: {key_id}")
+        return key_id
     resp = requests.post(
         f"{base_url}/v1/keys",
         headers={
@@ -42,15 +48,16 @@ def create_or_get_key(base_url: str, token: str, description: str) -> str:
         timeout=5,
     )
     resp.raise_for_status()
-    key_id = resp.json()["key_id"]
-    print(f"[keyrack] Using key: {key_id}")
+    key_id = resp.json()["lid"]
+    KEY_FILE.write_text(key_id + "\n")
+    print(f"[keyrack] Created key: {key_id} (saved to {KEY_FILE})")
     return key_id
 
 
 def encrypt(base_url: str, token: str, key_id: str, plaintext: bytes) -> str:
     """Encrypt plaintext bytes, return base64-encoded ciphertext."""
     resp = requests.post(
-        f"{base_url}/v1/keys/{key_id}/encrypt",
+        f"{base_url}/v1/keys/{key_id}/actions-encrypt",
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {token}",
@@ -59,18 +66,18 @@ def encrypt(base_url: str, token: str, key_id: str, plaintext: bytes) -> str:
         timeout=5,
     )
     resp.raise_for_status()
-    return resp.json()["ciphertext"]
+    return resp.json()["ciphertext_blob"]
 
 
 def decrypt(base_url: str, token: str, key_id: str, ciphertext: str) -> bytes:
     """Decrypt ciphertext, return plaintext bytes."""
     resp = requests.post(
-        f"{base_url}/v1/keys/{key_id}/decrypt",
+        f"{base_url}/v1/keys/{key_id}/actions-decrypt",
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {token}",
         },
-        json={"ciphertext": ciphertext},
+        json={"ciphertext_blob": ciphertext},
         timeout=5,
     )
     resp.raise_for_status()
