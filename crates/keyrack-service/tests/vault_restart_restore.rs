@@ -1,7 +1,7 @@
 // Copyright 2026 KeyRack Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Keys survive a process restart and a metadata restore when KeyRack runs on
+//! Keys survive a process restart and a metadata restore when the service runs on
 //! durable metadata (SQLite file) and a durable provider (Vault Transit),
 //! exercised through the real service binary.
 //!
