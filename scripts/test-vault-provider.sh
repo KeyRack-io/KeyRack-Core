@@ -73,6 +73,16 @@ for test_name in "${required_service_tests[@]}"; do
         exit 1
     fi
 done
+restart_test=(cargo test --locked -p keyrack-service --test vault_restart_restore)
+available_restart_tests="$("${restart_test[@]}" -- --ignored --list --color never)"
+for test_name in \
+    keys_survive_a_killed_service_on_sqlite_and_vault \
+    restored_metadata_backup_decrypts_old_ciphertext_and_refuses_later_keys; do
+    if ! grep -Fxq "$test_name: test" <<< "$available_restart_tests"; then
+        echo "Required ignored Vault restart/restore test missing: $test_name" >&2
+        exit 1
+    fi
+done
 
 # mktemp provides a per-run ownership namespace; no checkout or host token/data
 # directories are mounted. Cleanup removes only this unique Compose project and
@@ -181,6 +191,8 @@ unset KEYRACK_VAULT_TEST_UNSEAL_KEY
 "${compose[@]}" exec --no-TTY vault sh -c 'VAULT_ADDR=http://127.0.0.1:8200 vault status' >/dev/null
 echo "Running mandatory Vault ciphertext-binding tests through the service binary"
 "${service_test[@]}" -- --ignored --nocapture --test-threads=1
+echo "Running mandatory Vault restart and metadata-restore tests through the service binary"
+"${restart_test[@]}" -- --ignored --nocapture --test-threads=1
 
 # A future integration suite can use the same live fixture without replacing the
 # provider gate, adding a second Vault stack, or passing deployment credentials.
