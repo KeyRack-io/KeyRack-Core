@@ -1290,6 +1290,41 @@ alongside metadata; follow the [quiesced backup and restore procedure](SOFTHSM.m
 **Restore:** Restore config, metadata and the matching provider material before
 starting the service. Verify readiness and decrypt an existing ciphertext.
 
+### Vault Transit: back up metadata and Vault together
+
+With the Vault Transit provider, the key material lives in Vault and KeyRack's
+metadata holds the name of the Transit key behind each key version. KeyRack
+creates a new Transit key, with a random name, for every key it generates, and
+destroying a key deletes its Transit key. A restore point is only complete when
+the metadata and Vault's storage come from the same moment. Back up Vault with
+the backup method for its own storage backend. Transit's per-key backup
+endpoint is a different thing: it exports key material and needs
+`allow_plaintext_backup`, which KeyRack never sets.
+
+If the two copies are from different moments:
+
+- **Metadata older than Vault:** a key created after the metadata backup still
+  has its Transit key in Vault, but the restored service has no record of it.
+  The key is reported as not found, and ciphertext made with it cannot be
+  decrypted through KeyRack.
+- **Metadata newer than Vault:** a key whose Transit key is missing from the
+  restored Vault fails on use.
+- **Destroyed keys stay destroyed:** restoring older metadata does not bring
+  back a Transit key that was deleted, unless Vault is restored to before the
+  deletion as well.
+
+The clean restore point is a quiesced pair: stop the service, back up the
+metadata, back up Vault, then start the service. If you must back up while the
+service runs, take the metadata backup first and the Vault backup second. Every
+key recorded in that metadata then existed in Vault when Vault was backed up,
+unless it was destroyed in between. Keys created in between exist only in Vault
+and are not used by the restored service.
+
+After a restore, check readiness and decrypt a known ciphertext from before the
+backup. [Live Vault provider tests](VAULT_PROVIDER_TESTS.md#restart-and-metadata-restore)
+cover a killed service and a restored SQLite metadata backup against an intact
+Vault. They do not cover restoring Vault itself.
+
 ---
 
 ## Troubleshooting
