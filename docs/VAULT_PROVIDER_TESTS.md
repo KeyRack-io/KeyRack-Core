@@ -111,6 +111,23 @@ cross-provider transport. Both fixture services pin Vault 1.17.6 by image digest
 `sha256:74a4ab138ab5d64725e89cd9a9c73f7040c7fe49e98b71697b275ca9a69919df`.
 This is not a production Vault configuration.
 
+## Restart and metadata restore
+
+`crates/keyrack-service/tests/vault_restart_restore.rs` runs the real service
+binary with SQLite metadata on a file and the Vault Transit provider. The runner
+requires both tests by name and runs them after the ciphertext-binding tests:
+
+| Test | Assertion |
+| --- | --- |
+| `keys_survive_a_killed_service_on_sqlite_and_vault` | The service is killed without a graceful shutdown and started again on the same metadata file. The key record is still found, ciphertext written before the kill decrypts, and the key encrypts again. |
+| `restored_metadata_backup_decrypts_old_ciphertext_and_refuses_later_keys` | An online backup is taken with `VACUUM INTO` while the service runs. A fresh service started on the backup decrypts ciphertext of a key that existed at backup time. A key created after the backup is reported as not found and its ciphertext is refused. |
+
+The second test marks what a metadata backup alone does not cover. Vault still
+holds material for a key created after the backup, but the restored metadata has
+no record of it, so that key cannot be used. A restore point needs the metadata
+backup and the provider's state to be taken together. These tests cover SQLite
+only. They do not cover PostgreSQL, a Vault restore, or a production deployment.
+
 ## AAD compatibility and HTTP failures
 
 Encrypt and decrypt send AAD as base64 `associated_data`. Non-derived Vault keys
