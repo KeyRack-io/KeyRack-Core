@@ -127,9 +127,10 @@ authn:
 EOF
 sudo chmod 0644 /etc/keyrack/config.yaml
 
-# Keep the bootstrap token out of the world-readable unit file
+# Keep the bootstrap token out of the world-readable unit file:
+# create the file root-only first, then write the token into it
+sudo install -m 0600 -o root -g root /dev/null /etc/keyrack/bootstrap.env
 echo 'KMS_BOOTSTRAP_TOKEN=my-secret-token' | sudo tee /etc/keyrack/bootstrap.env >/dev/null
-sudo chmod 0600 /etc/keyrack/bootstrap.env
 ```
 
 The config holds no secret and stays root-owned and readable. The token file is
@@ -212,17 +213,23 @@ python examples/iot-sensor/sensor.py --keyrack-url http://raspberrypi:8080
 ```
 
 The script simulates a temperature sensor that encrypts readings before storing
-them locally, then decrypts on demand for display (`--decrypt`). It saves the
-key ID next to the readings and reuses it, so `--decrypt` works for readings
-stored earlier while the same KeyRack instance still holds the key. See the
-file for full usage.
+them locally, then decrypts on demand for display (`--decrypt`). It writes two
+files in the directory you run it from: `encrypted_readings.json` (the
+ciphertexts) and `keyrack_key_id` (the ID of the key that made them). Run it
+from the same directory each time and keep both files together: `--decrypt`
+reads the saved key ID, and works only while the KeyRack instance still holds
+that key. With the try-it configuration, a KeyRack restart loses the key, and
+the stored readings can no longer be decrypted. Delete both files to start
+over with a new key. See the file for full usage.
 
 ## Keeping keys across restarts
 
 The configuration above keeps everything in memory. The `software` provider
-holds key material only in process memory, so KeyRack refuses to start with
-`software` and persistent storage (SQLite or PostgreSQL): the records would
-survive a restart but their keys would not. To keep keys across restarts, pair
+holds key material only in process memory, so by default KeyRack refuses to
+start with `software` and persistent storage (SQLite or PostgreSQL): the
+records would survive a restart but their keys would not. The development-only
+setting `dev_only_allow_ephemeral_provider_with_persistent_metadata: true`
+overrides that refusal and accepts the loss; do not use it on a gateway. To keep keys across restarts, pair
 persistent storage with a durable provider:
 
 - **PKCS#11** with a file-backed SoftHSM token on a native install, following

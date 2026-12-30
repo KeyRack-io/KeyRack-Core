@@ -12,6 +12,11 @@ This script:
   3. Encrypts each reading via the KeyRack actions-encrypt endpoint.
   4. Stores encrypted readings locally in a JSON file.
   5. Decrypts and displays readings on demand.
+
+Both files are written to the current directory: encrypted_readings.json holds
+the ciphertexts and keyrack_key_id the ID of the key that made them. Keep them
+together and run from the same directory; --decrypt works only while KeyRack
+still holds that key. Delete both to start over with a new key.
 """
 
 import argparse
