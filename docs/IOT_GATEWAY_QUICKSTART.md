@@ -105,11 +105,35 @@ cargo build --release -p keyrack-service
 # Copy binary
 sudo cp target/release/keyrack-service /usr/local/bin/
 
-# Create config (same YAML as above, with the audit path under /var/lib/keyrack)
+# Create directories and the config (the Option A YAML, audit under /var/lib/keyrack)
 sudo mkdir -p /etc/keyrack /var/lib/keyrack
-sed 's|/data/audit.log|/var/lib/keyrack/audit.log|' ~/keyrack/config/config.yaml \
-  | sudo tee /etc/keyrack/config.yaml >/dev/null
+sudo tee /etc/keyrack/config.yaml >/dev/null << 'EOF'
+grpc_addr: "0.0.0.0:50051"
+rest_addr: "0.0.0.0:8080"
+# Try-it configuration: keys and their records live in memory and are
+# lost when the service restarts. See "Keeping keys across restarts".
+storage:
+  type: memory
+provider:
+  type: software
+pdp:
+  type: always_allow
+audit:
+  type: file
+  path: /var/lib/keyrack/audit.log
+authn:
+  type: bootstrap_token
+  max_age_secs: 3600
+EOF
+sudo chmod 0644 /etc/keyrack/config.yaml
+
+# Keep the bootstrap token out of the world-readable unit file
+echo 'KMS_BOOTSTRAP_TOKEN=my-secret-token' | sudo tee /etc/keyrack/bootstrap.env >/dev/null
+sudo chmod 0600 /etc/keyrack/bootstrap.env
 ```
+
+The config holds no secret and stays root-owned and readable. The token file is
+readable only by root; systemd reads it before starting the service.
 
 The service reads its configuration file from the `KEYRACK_CONFIG`
 environment variable; it has no `--config` flag.
@@ -124,7 +148,7 @@ After=network.target
 
 [Service]
 Type=simple
-Environment=KMS_BOOTSTRAP_TOKEN=my-secret-token
+EnvironmentFile=/etc/keyrack/bootstrap.env
 Environment=KEYRACK_CONFIG=/etc/keyrack/config.yaml
 ExecStart=/usr/local/bin/keyrack-service
 Restart=on-failure
@@ -135,6 +159,7 @@ WantedBy=multi-user.target
 ```
 
 ```bash
+# The service account writes only the audit log under /var/lib/keyrack
 sudo useradd -r -s /usr/sbin/nologin keyrack
 sudo chown -R keyrack:keyrack /var/lib/keyrack
 sudo systemctl daemon-reload
