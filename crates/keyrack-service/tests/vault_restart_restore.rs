@@ -24,6 +24,7 @@ use base64::Engine as _;
 use reqwest::StatusCode;
 use serde_json::{json, Value};
 use std::net::TcpListener;
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -31,8 +32,12 @@ use std::time::{Duration, Instant};
 const SERVICE_BIN: &str = env!("CARGO_BIN_EXE_keyrack-service");
 
 /// One run of the real service binary over a given metadata file.
+///
+/// Owns the child from spawn onwards: dropping it on any path, including a
+/// failed assertion, stops and reaps a still-running child.
 struct Service {
     dir: PathBuf,
+    run: String,
     child: Child,
     rest: String,
     client: reqwest::Client,
@@ -64,6 +69,12 @@ impl Service {
         std::fs::write(&config_path, config.to_string()).expect("write fixture config");
         let stdout = std::fs::File::create(dir.join(format!("stdout-{run}"))).unwrap();
         let stderr = std::fs::File::create(dir.join(format!("stderr-{run}"))).unwrap();
+        // Everything that can fail is prepared before the spawn, so the
+        // child is owned by `Service` from the moment it exists.
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap();
         drop(rest_listener);
         drop(grpc_listener);
         let child = Command::new(SERVICE_BIN)
@@ -76,22 +87,21 @@ impl Service {
             .expect("start real service binary");
         let mut service = Self {
             dir: dir.to_path_buf(),
+            run: run.to_owned(),
             child,
             rest: format!("http://127.0.0.1:{rest_port}"),
-            client: reqwest::Client::builder()
-                .timeout(Duration::from_secs(10))
-                .build()
-                .unwrap(),
+            client,
         };
-        service.await_healthy(run).await;
+        service.await_healthy().await;
         service
     }
 
-    async fn await_healthy(&mut self, run: &str) {
+    async fn await_healthy(&mut self) {
+        let run = self.run.clone();
         let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline {
             if let Some(status) = self.child.try_wait().unwrap() {
-                panic!("service run {run} exited {status}: {}", self.logs(run));
+                panic!("service run {run} exited {status}: {}", self.logs());
             }
             if self
                 .client
@@ -104,13 +114,11 @@ impl Service {
             }
             tokio::time::sleep(Duration::from_millis(40)).await;
         }
-        panic!(
-            "service run {run} did not become healthy: {}",
-            self.logs(run)
-        );
+        panic!("service run {run} did not become healthy: {}", self.logs());
     }
 
-    fn logs(&self, run: &str) -> String {
+    fn logs(&self) -> String {
+        let run = &self.run;
         format!(
             "{}\n{}",
             std::fs::read_to_string(self.dir.join(format!("stdout-{run}"))).unwrap_or_default(),
@@ -119,9 +127,27 @@ impl Service {
     }
 
     /// Stop without a graceful shutdown, as a crashed or evicted pod would.
+    ///
+    /// The service must still be running, the SIGKILL must be delivered, and
+    /// the reaped status must show termination by that signal: a process that
+    /// had already exited cannot stand in for the crash.
     fn kill(mut self) {
-        let _ = self.child.kill();
-        self.child.wait().expect("reap killed service");
+        assert!(
+            self.child.try_wait().expect("poll service").is_none(),
+            "service run {} exited before the crash: {}",
+            self.run,
+            self.logs()
+        );
+        self.child
+            .kill()
+            .expect("deliver SIGKILL to the running service");
+        let status = self.child.wait().expect("reap killed service");
+        assert_eq!(
+            status.signal(),
+            Some(9),
+            "service run {} must end by SIGKILL, ended with {status}",
+            self.run
+        );
     }
 
     async fn create_key(&self) -> String {
@@ -184,19 +210,49 @@ impl Service {
     }
 }
 
-fn fixture_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("keyrack-{name}-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir(&dir).expect("create isolated fixture directory");
-    dir
+impl Drop for Service {
+    /// Best-effort teardown, separate from the required crash observation in
+    /// [`Service::kill`]: stop and reap a child that is still running.
+    fn drop(&mut self) {
+        if matches!(self.child.try_wait(), Ok(None)) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+/// A unique fixture directory, removed on drop.
+///
+/// Declare it before any [`Service`] that uses it: locals drop in reverse
+/// order, so every child is stopped and reaped before its config (which holds
+/// the fixture token), metadata and logs are removed.
+struct FixtureDir(PathBuf);
+
+impl FixtureDir {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("keyrack-{name}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).expect("create isolated fixture directory");
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for FixtureDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 #[tokio::test]
 #[ignore = "requires live Vault; run by scripts/test-vault-provider.sh"]
 async fn keys_survive_a_killed_service_on_sqlite_and_vault() {
-    let dir = fixture_dir("vault-restart");
-    let db = dir.join("keyrack.db");
+    let dir = FixtureDir::new("vault-restart");
+    let db = dir.path().join("keyrack.db");
 
-    let first = Service::start(&dir, &db, "first").await;
+    let first = Service::start(dir.path(), &db, "first").await;
     let key = first.create_key().await;
     let blob = first.encrypt(&key, b"written before the crash").await;
     assert_eq!(
@@ -205,7 +261,7 @@ async fn keys_survive_a_killed_service_on_sqlite_and_vault() {
     );
     first.kill();
 
-    let second = Service::start(&dir, &db, "second").await;
+    let second = Service::start(dir.path(), &db, "second").await;
     assert_eq!(
         second.key_status(&key).await,
         StatusCode::OK,
@@ -227,17 +283,16 @@ async fn keys_survive_a_killed_service_on_sqlite_and_vault() {
         b"written after the restart"
     );
     second.kill();
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
 #[ignore = "requires live Vault; run by scripts/test-vault-provider.sh"]
 async fn restored_metadata_backup_decrypts_old_ciphertext_and_refuses_later_keys() {
-    let dir = fixture_dir("vault-restore");
-    let db = dir.join("keyrack.db");
-    let backup = dir.join("backup.db");
+    let dir = FixtureDir::new("vault-restore");
+    let db = dir.path().join("keyrack.db");
+    let backup = dir.path().join("backup.db");
 
-    let live = Service::start(&dir, &db, "live").await;
+    let live = Service::start(dir.path(), &db, "live").await;
     let kept = live.create_key().await;
     let kept_blob = live.encrypt(&kept, b"covered by the backup").await;
 
@@ -252,7 +307,7 @@ async fn restored_metadata_backup_decrypts_old_ciphertext_and_refuses_later_keys
     let later_blob = live.encrypt(&later, b"after the backup").await;
     live.kill();
 
-    let restored = Service::start(&dir, &backup, "restored").await;
+    let restored = Service::start(dir.path(), &backup, "restored").await;
     assert_eq!(
         restored
             .decrypt(&kept, &kept_blob)
@@ -270,6 +325,9 @@ async fn restored_metadata_backup_decrypts_old_ciphertext_and_refuses_later_keys
         .await
         .expect_err("restored service must refuse a key it has no record of");
     println!("post-backup key on restored metadata: {refusal}");
+    assert!(
+        refusal.starts_with("404") && refusal.contains("KeyNotFound"),
+        "post-backup key must be refused as not found, got: {refusal}"
+    );
     restored.kill();
-    let _ = std::fs::remove_dir_all(&dir);
 }
