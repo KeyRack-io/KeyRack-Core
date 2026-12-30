@@ -1290,6 +1290,51 @@ alongside metadata; follow the [quiesced backup and restore procedure](SOFTHSM.m
 **Restore:** Restore config, metadata and the matching provider material before
 starting the service. Verify readiness and decrypt an existing ciphertext.
 
+### Vault Transit: back up metadata and Vault together
+
+With the Vault Transit provider, the key material lives in Vault and KeyRack's
+metadata holds the name of the Transit key behind each key version. KeyRack
+creates a new Transit key, with a random name, for every key it generates, and
+destroying a key deletes its Transit key. A restore point is only complete when
+the metadata and Vault's storage come from the same moment. Back up Vault with
+the backup method for its own storage backend. Transit's per-key backup
+endpoint is a different thing: it exports key material and needs
+`allow_plaintext_backup`, which KeyRack never sets.
+
+If the two copies are from different moments:
+
+- **Metadata older than Vault:** the restored service has no record of a key
+  created after the metadata backup, whether or not its Transit key is still
+  in the restored Vault. The key is reported as not found, and ciphertext made
+  with it cannot be decrypted through KeyRack.
+- **Metadata newer than Vault:** if a key's Transit key is missing from the
+  restored Vault, ciphertext made with that original Transit key can no longer
+  be decrypted.
+- **Destroyed keys stay destroyed:** restoring older metadata does not bring
+  back a Transit key that was deleted, unless Vault is restored to before the
+  deletion as well.
+
+The clean restore point is a quiesced pair:
+
+1. Stop every service instance, and any other writer that changes these
+   Transit keys.
+2. Back up the metadata.
+3. Back up Vault with its storage backend's supported snapshot procedure.
+4. Start the service again.
+
+A backup taken while the service runs is best effort, not a consistent restore
+point. If you must take one, take the metadata backup first and the Vault
+backup second. A key recorded in that metadata is usable after a restore only
+if its original Transit key survives in the Vault snapshot: a key destroyed in
+between, or material the snapshot did not capture consistently, cannot be
+used. Keys created in between are not recorded in that metadata and are not
+used by the restored service.
+
+After a restore, check readiness and decrypt a known ciphertext from before the
+backup. [Live Vault provider tests](VAULT_PROVIDER_TESTS.md#restart-and-metadata-restore)
+cover a killed service and a restored SQLite metadata backup against an intact
+Vault. They do not cover restoring Vault itself.
+
 ---
 
 ## Troubleshooting
