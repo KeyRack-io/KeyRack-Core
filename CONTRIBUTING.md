@@ -38,7 +38,8 @@ For large changes, open an issue first to discuss the approach.
 
 ### Prerequisites
 
-- Rust 1.80+
+- Rust: the toolchain pinned in `rust-toolchain.toml` (currently 1.98);
+  `rustup` installs it on the first build
 - Protobuf compiler (`protoc`)
 - Docker (for E2E tests)
 - Optional: SoftHSM2 (for PKCS#11 tests)
@@ -99,6 +100,68 @@ Each crate under `crates/` has a focused responsibility:
 - Integration tests in `crates/keyrack-service/tests/`
 - Property tests via `proptest` for canonicalization and LID derivation
 - E2E tests in Docker with SoftHSM (PKCS#11) and PostgreSQL
+
+## Keeping public claims true
+
+A statement in the README, in `docs/` or on the site is a claim about the
+code. We keep each claim tied to a test, or we remove it. When a claim turns
+out to be false, the fix we prefer is to make the code match it; narrowing or
+deleting the sentence is the fallback.
+
+### What CI checks
+
+The "Release documentation and SDK contract" workflow runs these tests on
+every pull request:
+
+- `crates/keyrack-core/tests/doc_claims.rs` scans the Markdown, MDX, Astro
+  and HTML files in the repository (except `CHANGELOG.md`):
+  - retired claims fail by name: for example `FIPS_ACHIEVEMENT`,
+    `WASM_EXPORT` and `KEY_EXPORT_BOUND`;
+  - a sentence saying authorization or audit covers "every" operation,
+    request or handler fails (`EVERY_OPERATION`). It passes only when the
+    same section states the exceptions;
+  - keyless audit-integrity claims must state their bounds: a full rewrite
+    can recompute the chain, and tail truncation needs an external anchor;
+  - Kani harnesses named in the docs must exist and be real proofs;
+  - every directory under `demos/` must run in CI, or be marked in the README
+    as not run in CI (`DEMO_NOT_IN_CI`).
+- `crates/keyrack-service/tests/doc_config_claims.rs` checks that the
+  configuration defaults quoted in the docs match `ServiceConfig` in
+  `config.rs`.
+
+A guard that can never fail proves nothing. So
+`scripts/test-release-doc-controls.py` puts each retired claim back into a
+scratch copy of the docs and requires the matching test to fail with its
+diagnostic. It then disables each guard in the source and requires the same
+input to pass. Run it locally with:
+
+```bash
+python3 scripts/test-release-doc-controls.py --output-dir target/proofs/release-docs
+```
+
+Other checks keep generated claims current:
+
+- "Explicit API surface and generated claim" compares the REST and gRPC
+  surface with `docs/generated/api-surface-parity.json`. If you change a
+  `keyrack-service` source file, regenerate it with
+  `cargo run -p keyrack-surface-contract -- --write` and commit the result.
+- "Commit trailers" rejects co-author trailers added by coding tools.
+
+### What the tests do not cover
+
+The rules match wording, not meaning. A false claim in new words passes until
+someone writes a rule for it, so reviewers still read documentation changes
+against the code. Prose outside this repository is checked only where it runs
+these suites itself.
+
+### Adding a rule
+
+1. Add the check to `doc_claims.rs` (or `doc_config_claims.rs` for
+   configuration defaults), with a named diagnostic in the failure message.
+2. Add a case to `CASES` in `scripts/test-release-doc-controls.py`: the
+   sentence that must fail, the test and the diagnostic. If you add a new
+   guard, also add its anchor to the guard-reversal list.
+3. Run both tests and the control script, then open the pull request.
 
 ## License & Contributor License Agreement
 
