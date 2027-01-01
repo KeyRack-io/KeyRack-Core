@@ -142,8 +142,9 @@ python3 scripts/test-release-doc-controls.py --output-dir target/proofs/release-
 Other checks keep generated claims current:
 
 - "Explicit API surface and generated claim" compares the REST and gRPC
-  surface with `docs/generated/api-surface-parity.json`. If you change a
-  `keyrack-service` source file, regenerate it with
+  surface with `docs/generated/api-surface-parity.json`. It records a hash of
+  every `.proto` file and every `keyrack-service` source file, so after
+  changing one, regenerate it with
   `cargo run -p keyrack-surface-contract -- --write` and commit the result.
 - "Commit trailers" rejects co-author trailers added by coding tools.
 
