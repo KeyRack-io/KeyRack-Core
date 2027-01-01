@@ -117,23 +117,33 @@ every pull request:
   and HTML files in the repository (except `CHANGELOG.md`):
   - retired claims fail by name: for example `FIPS_ACHIEVEMENT`,
     `WASM_EXPORT` and `KEY_EXPORT_BOUND`;
-  - a sentence saying authorization or audit covers "every" operation,
-    request or handler fails (`EVERY_OPERATION`). It passes only when the
-    same section states the exceptions;
+  - a sentence that names authorization, audit or the PDP together with
+    "every operation", "every RPC", "every request", "every handler" or
+    "every call" fails (`EVERY_OPERATION`). Exceptions stated elsewhere in
+    the section do not help: scope the sentence itself, for example to key
+    operations. Sentences about bypassing authorization, or saying "not
+    every", are not coverage claims;
   - keyless audit-integrity claims must state their bounds: a full rewrite
     can recompute the chain, and tail truncation needs an external anchor;
-  - Kani harnesses named in the docs must exist and be real proofs;
-  - every directory under `demos/` must run in CI, or be marked in the README
-    as not run in CI (`DEMO_NOT_IN_CI`).
-- `crates/keyrack-service/tests/doc_config_claims.rs` checks that the
-  configuration defaults quoted in the docs match `ServiceConfig` in
+  - Kani harnesses named in the docs must exist in the source, carry the
+    Kani proof annotation and match the harness registry. The test does not
+    run Kani;
+  - every directory directly under `demos/` must be in the CI demo list
+    (`ALL_DEMOS`), or be marked in the README as not run in CI
+    (`DEMO_NOT_IN_CI`). The test reads the list; it does not show that the
+    demo passes in CI.
+- `crates/keyrack-service/tests/doc_config_claims.rs` checks selected
+  configuration defaults quoted in the docs against `ServiceConfig` in
   `config.rs`.
 
 A guard that can never fail proves nothing. So
-`scripts/test-release-doc-controls.py` puts each retired claim back into a
-scratch copy of the docs and requires the matching test to fail with its
-diagnostic. It then disables each guard in the source and requires the same
-input to pass. Run it locally with:
+`scripts/test-release-doc-controls.py` runs a fixed list of negative cases,
+and each must make its test fail with the named diagnostic. Most cases write
+a retired claim into a scratch copy of the docs. The demo cases edit the
+README and `demos/` in the working tree and restore them afterwards. The
+script then disables six selected guards in the source, one at a time, and
+checks that a representative input now passes. It does not reverse every
+rule. Run it locally on a clean tree with:
 
 ```bash
 python3 scripts/test-release-doc-controls.py --output-dir target/proofs/release-docs
@@ -142,10 +152,11 @@ python3 scripts/test-release-doc-controls.py --output-dir target/proofs/release-
 Two more checks often catch contributors out:
 
 - "Explicit API surface and generated claim" compares the REST and gRPC
-  surface with `docs/generated/api-surface-parity.json`. It records a hash of
-  every `.proto` file and every `keyrack-service` source file, so after
-  changing one, regenerate it with
-  `cargo run -p keyrack-surface-contract -- --write` and commit the result.
+  surface with `docs/generated/api-surface-parity.json` and `.md`. They
+  record hashes of `proto/**/*.proto`, `crates/keyrack-service/src/**/*.rs`
+  and `conformance/api-surface/contract.json`. After changing any of these,
+  run `cargo run -p keyrack-surface-contract -- --write` and commit both
+  generated files.
 - "Commit trailers" rejects co-author trailers added by coding tools.
 
 ### What the tests do not cover
@@ -153,7 +164,13 @@ Two more checks often catch contributors out:
 The rules match wording, not meaning. A false claim in new words passes until
 someone writes a rule for it, so reviewers still read documentation changes
 against the code. Prose outside this repository is checked only where it runs
-these suites itself.
+these suites itself. Some limits in detail:
+
+- `doc_config_claims.rs` checks only defaults whose enabled state has an
+  unambiguous name in prose.
+- The scan skips `target`, `node_modules`, `.git`, `.cache`, `dist` and
+  `.astro` directories.
+- The trailer check matches a fixed list of tool names.
 
 ### Adding a rule
 
