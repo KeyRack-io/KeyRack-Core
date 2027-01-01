@@ -47,6 +47,32 @@ fn cedar_blocks(markdown: &str) -> Vec<String> {
     blocks
 }
 
+/// The entity types the bundled engine builds requests from.
+const ENGINE_TYPES: [&str; 3] = ["KeyRack::Principal", "KeyRack::Resource", "KeyRack::Action"];
+
+/// Entity type names written before `::"` in a policy, comments excluded.
+fn entity_types(policy: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for line in policy.lines() {
+        let code = line.split("//").next().unwrap_or("");
+        let mut rest = code;
+        while let Some(at) = rest.find("::\"") {
+            let name: String = rest[..at]
+                .chars()
+                .rev()
+                .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == ':')
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            names.push(name);
+            let after = &rest[at + 3..];
+            rest = after.find('"').map_or("", |end| &after[end + 1..]);
+        }
+    }
+    names
+}
+
 #[test]
 fn documented_policies_load_into_the_bundled_engine() {
     let root = repo_root();
@@ -64,14 +90,20 @@ fn documented_policies_load_into_the_bundled_engine() {
         policies.push((path.clone(), std::fs::read_to_string(&path).unwrap()));
     }
     assert!(policies.len() >= 3, "no documented policies found");
-    let failures: Vec<String> = policies
-        .iter()
-        .filter_map(|(path, policy)| {
-            CedarEngine::new(policy, None)
-                .err()
-                .map(|e| format!("{}: {e}", path.display()))
-        })
-        .collect();
+    let mut failures = Vec::new();
+    for (path, policy) in &policies {
+        if let Err(e) = CedarEngine::new(policy, None) {
+            failures.push(format!("{}: {e}", path.display()));
+        }
+        for name in entity_types(policy) {
+            if !ENGINE_TYPES.contains(&name.as_str()) {
+                failures.push(format!(
+                    "{}: names `{name}`, which the bundled engine never produces",
+                    path.display()
+                ));
+            }
+        }
+    }
     assert!(failures.is_empty(), "CEDAR_EXAMPLE: {failures:#?}");
 }
 
