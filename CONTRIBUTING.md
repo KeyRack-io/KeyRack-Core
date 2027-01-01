@@ -38,7 +38,8 @@ For large changes, open an issue first to discuss the approach.
 
 ### Prerequisites
 
-- Rust 1.80+
+- Rust: the toolchain pinned in `rust-toolchain.toml` (currently 1.98);
+  `rustup` installs it on the first build
 - Protobuf compiler (`protoc`)
 - Docker (for E2E tests)
 - Optional: SoftHSM2 (for PKCS#11 tests)
@@ -99,6 +100,86 @@ Each crate under `crates/` has a focused responsibility:
 - Integration tests in `crates/keyrack-service/tests/`
 - Property tests via `proptest` for canonicalization and LID derivation
 - E2E tests in Docker with SoftHSM (PKCS#11) and PostgreSQL
+
+## Keeping public claims true
+
+A statement in the README, in `docs/` or on the site is a claim about the
+code. We keep each claim tied to a test, or we remove it. When a claim turns
+out to be false, the fix we prefer is to make the code match it; narrowing or
+deleting the sentence is the fallback.
+
+### What CI checks
+
+The "Release documentation and SDK contract" workflow runs these tests on
+every pull request:
+
+- `crates/keyrack-core/tests/doc_claims.rs` scans the Markdown, MDX, Astro
+  and HTML files in the repository (except `CHANGELOG.md`):
+  - retired claims fail by name: for example `FIPS_ACHIEVEMENT`,
+    `WASM_EXPORT` and `KEY_EXPORT_BOUND`;
+  - a sentence that names authorization, audit or the PDP together with
+    "every" followed by operation, RPC, request, handler or call fails
+    (`EVERY_OPERATION`). Exceptions stated elsewhere in
+    the section do not help: scope the sentence itself, for example to key
+    operations. Sentences about bypassing authorization, or saying "not
+    every", are not coverage claims;
+  - keyless audit-integrity claims must state their bounds: a full rewrite
+    can recompute the chain, and tail truncation needs an external anchor;
+  - Kani harnesses named in the docs must exist in the source, carry the
+    Kani proof annotation and match the harness registry. The test does not
+    run Kani;
+  - every directory directly under `demos/` must be in the CI demo list
+    (`ALL_DEMOS`), or be marked in the README as not run in CI
+    (`DEMO_NOT_IN_CI`). The test reads the list; it does not show that the
+    demo passes in CI.
+- `crates/keyrack-service/tests/doc_config_claims.rs` checks selected
+  configuration defaults quoted in the docs against `ServiceConfig` in
+  `config.rs`.
+
+A guard that can never fail proves nothing. So
+`scripts/test-release-doc-controls.py` runs a fixed list of negative cases,
+and each must make its test fail with the named diagnostic. Most cases write
+a retired claim into a scratch copy of the docs. The demo cases edit the
+README and `demos/` in the working tree and restore them afterwards. The
+script then disables six selected guards in the source, one at a time, and
+checks that a representative input now passes. It does not reverse every
+rule. Run it locally on a clean tree with:
+
+```bash
+python3 scripts/test-release-doc-controls.py --output-dir target/proofs/release-docs
+```
+
+Two more checks often catch contributors out:
+
+- "Explicit API surface and generated claim" compares the REST and gRPC
+  surface with `docs/generated/api-surface-parity.json` and `.md`. They
+  record hashes of `proto/**/*.proto`, `crates/keyrack-service/src/**/*.rs`
+  and `conformance/api-surface/contract.json`. After changing any of these,
+  run `cargo run -p keyrack-surface-contract -- --write` and commit both
+  generated files.
+- "Commit trailers" rejects co-author trailers added by coding tools.
+
+### What the tests do not cover
+
+The rules match wording, not meaning. A false claim in new words passes until
+someone writes a rule for it, so reviewers still read documentation changes
+against the code. Prose outside this repository is checked only where it runs
+these suites itself. Some limits in detail:
+
+- `doc_config_claims.rs` checks only defaults whose enabled state has an
+  unambiguous name in prose.
+- The scan skips `target`, `node_modules`, `.git`, `.cache`, `dist` and
+  `.astro` directories.
+- The trailer check matches a fixed list of tool names.
+
+### Adding a rule
+
+1. Add the check to `doc_claims.rs` (or `doc_config_claims.rs` for
+   configuration defaults), with a named diagnostic in the failure message.
+2. Add a case to `CASES` in `scripts/test-release-doc-controls.py`: the
+   sentence that must fail, the test and the diagnostic. If you add a new
+   guard, also add its anchor to the guard-reversal list.
+3. Run both tests and the control script, then open the pull request.
 
 ## License & Contributor License Agreement
 
