@@ -139,7 +139,7 @@ input to pass. Run it locally with:
 python3 scripts/test-release-doc-controls.py --output-dir target/proofs/release-docs
 ```
 
-Other checks keep generated claims current:
+Two more checks often catch contributors out:
 
 - "Explicit API surface and generated claim" compares the REST and gRPC
   surface with `docs/generated/api-surface-parity.json`. It records a hash of
