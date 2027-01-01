@@ -118,8 +118,8 @@ every pull request:
   - retired claims fail by name: for example `FIPS_ACHIEVEMENT`,
     `WASM_EXPORT` and `KEY_EXPORT_BOUND`;
   - a sentence that names authorization, audit or the PDP together with
-    "every operation", "every RPC", "every request", "every handler" or
-    "every call" fails (`EVERY_OPERATION`). Exceptions stated elsewhere in
+    "every" followed by operation, RPC, request, handler or call fails
+    (`EVERY_OPERATION`). Exceptions stated elsewhere in
     the section do not help: scope the sentence itself, for example to key
     operations. Sentences about bypassing authorization, or saying "not
     every", are not coverage claims;
