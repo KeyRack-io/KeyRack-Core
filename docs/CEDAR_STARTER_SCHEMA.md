@@ -1,8 +1,20 @@
 # Cedar Starter Schema for KeyRack
 
-This document provides a ready-to-use Cedar schema that operators can
-copy into their Cedar PDP deployment. It defines the entity types,
-actions, and context shapes that KeyRack's authorization requests use.
+This document is a draft schema, not yet a ready-to-use one. Its entity
+types and action names do not match what the bundled `keyrack-cedar-pdp`
+evaluates today. The bundled engine names:
+
+- the caller `KeyRack::Principal::"<principal id>"`;
+- the target `KeyRack::Resource::"<resource id>"` (the key's LID for key
+  operations);
+- the operation `KeyRack::Action::"kms:<Operation>"`, for example
+  `KeyRack::Action::"kms:Encrypt"`.
+
+Do not load this schema into the bundled engine with `CEDAR_SCHEMA_PATH`.
+Requests would not validate against it, and the engine refuses them. For
+policies that run against the bundled engine, start from the tested examples
+in [`docs/examples/`](examples/) and the example in the
+[integration guide](INTEGRATION_GUIDE.md#example-cedar-policy).
 
 For background on Cedar, see [cedarpolicy.com](https://www.cedarpolicy.com/).
 
@@ -223,64 +235,12 @@ namespace KeyRack {
 
 ---
 
-## Example policies
-
-### Allow a service to encrypt and decrypt with any key in a namespace
-
-```cedar
-permit (
-    principal == KeyRack::Service::"billing-service",
-    action in [KeyRack::Action::"Encrypt", KeyRack::Action::"Decrypt"],
-    resource in KeyRack::Namespace::"production"
-);
-```
-
-### Allow admins full access
-
-```cedar
-permit (
-    principal in KeyRack::Group::"admins",
-    action,
-    resource
-);
-```
-
-### Deny deletion of keys in production unless MFA is present
-
-```cedar
-forbid (
-    principal,
-    action == KeyRack::Action::"ScheduleKeyDeletion",
-    resource in KeyRack::Namespace::"production"
-) unless {
-    context.mfa_authenticated == true
-};
-```
-
-### Allow read-only access for auditors
-
-```cedar
-permit (
-    principal in KeyRack::Group::"auditors",
-    action in [
-        KeyRack::Action::"DescribeKey",
-        KeyRack::Action::"ListKeys",
-        KeyRack::Action::"ListAliases"
-    ],
-    resource
-);
-```
-
----
-
 ## Using this schema
 
-1. Copy the schema block above into your Cedar PDP's schema file.
-2. Configure KeyRack to point at your Cedar PDP via the `pdp` section
-   in `keyrack.yaml` (see [OPERATOR.md](./OPERATOR.md#authorization-pdp)).
-3. Write policies using the entity types and actions defined above.
-4. Test policies with `cedar eval` or the Cedar playground before
-   deploying.
+This schema is a starting point for an external Cedar PDP that you write
+yourself, where you choose the entity types. Check your policies with
+`cedar validate` against the schema you deploy, and test them with
+`cedar authorize` or the Cedar playground before you rely on them.
 
 KeyRack's authorization request shape is documented in
 [`SPEC.md`](./SPEC.md).
