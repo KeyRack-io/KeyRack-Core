@@ -769,8 +769,9 @@ Configure it via environment variables:
 | `CEDAR_SCHEMA_PATH` | Optional Cedar schema file | — |
 | `CEDAR_PDP_ADDR` | Listen address | `[::1]:8181` |
 
-See [CEDAR_STARTER_SCHEMA.md](CEDAR_STARTER_SCHEMA.md) for an example
-schema that operators can copy into their PDP deployment.
+[CEDAR_STARTER_SCHEMA.md](CEDAR_STARTER_SCHEMA.md) is a draft schema. Its
+names do not match the bundled engine yet, so do not set it as
+`CEDAR_SCHEMA_PATH` for `keyrack-cedar-pdp`.
 
 ### Cedar sidecar PDP (convenience alias)
 

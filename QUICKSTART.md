@@ -188,7 +188,7 @@ async fn main() {
 ## What's next?
 
 - **Production config**: See [docs/OPERATOR.md](docs/OPERATOR.md) for storage, HSM, auth, and PDP setup.
-- **Authorization**: Deploy the bundled Cedar PDP or point at your own OPA/Cedar instance. See [docs/CEDAR_STARTER_SCHEMA.md](docs/CEDAR_STARTER_SCHEMA.md).
+- **Authorization**: Deploy the bundled Cedar PDP or point at your own OPA/Cedar instance. For the bundled PDP, start from the [example policy](docs/INTEGRATION_GUIDE.md#example-cedar-policy) and the tested policies in [docs/examples/](docs/examples/).
 - **gRPC**: The same operations are available over gRPC on port 50051. See `proto/keyrack/v1/` for the service definition.
 - **Signing**: Create an Ed25519 key (`"key_spec": "ED25519"`) and use `/actions-sign` and `/actions-verify`.
 - **Encryption context**: Add `"encryption_context": {"purpose": "demo"}` to encrypt/decrypt requests for AAD binding.

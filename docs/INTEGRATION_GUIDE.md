@@ -197,16 +197,26 @@ pdp:
 
 ### Example Cedar Policy
 
+The bundled `keyrack-cedar-pdp` names the caller `KeyRack::Principal`, the
+target `KeyRack::Resource` (the key's LID for key operations) and the
+operation `KeyRack::Action::"kms:<Operation>"`. This policy lets one service
+encrypt and decrypt with one key, and nothing else:
+
 ```cedar
-permit(
-  principal == User::"tenant-admin@example.com",
-  action in [Action::"kms:CreateKey", Action::"kms:RotateKey"],
-  resource
-) when { resource.tenant == principal.tenant_id };
+permit (
+    principal == KeyRack::Principal::"billing-service",
+    action in [KeyRack::Action::"kms:Encrypt", KeyRack::Action::"kms:Decrypt"],
+    resource == KeyRack::Resource::"<key LID>"
+);
 ```
 
-See [`PDP_ACTION_CROSSREF.md`](PDP_ACTION_CROSSREF.md) for the full action list and
-[`CEDAR_STARTER_SCHEMA.md`](CEDAR_STARTER_SCHEMA.md) for a ready-to-use schema.
+Replace `billing-service` with the principal ID your authentication produces,
+and `<key LID>` with the key's LID. A test evaluates this policy against the
+bundled engine (`crates/keyrack-cedar-pdp/tests/doc_examples.rs`). More tested
+policies are in [`docs/examples/`](examples/). See
+[`PDP_ACTION_CROSSREF.md`](PDP_ACTION_CROSSREF.md) for the full action list.
+[`CEDAR_STARTER_SCHEMA.md`](CEDAR_STARTER_SCHEMA.md) is a draft schema that
+does not yet match the bundled engine's names.
 
 ---
 

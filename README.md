@@ -167,7 +167,7 @@ docs/
 ├── OPERATOR.md             Running KeyRack in production
 ├── DEVELOPER.md            Using the library, writing providers
 ├── SECURITY.md             Threat model, invariants, disclosure
-└── CEDAR_STARTER_SCHEMA.md Example Cedar schema for operators
+└── CEDAR_STARTER_SCHEMA.md Draft Cedar schema (not yet the bundled engine's names)
 proto/
 └── keyrack/v1/             Protobuf definitions
 ```
@@ -210,7 +210,7 @@ in the [API surface inventory](docs/generated/api-surface-parity.md).
 - [Operator guide](docs/OPERATOR.md) — configuration, deployment, monitoring
 - [Developer guide](docs/DEVELOPER.md) — using the library, writing custom providers
 - [Security model](docs/SECURITY.md) — threat model, invariants, vulnerability disclosure
-- [Cedar starter schema](docs/CEDAR_STARTER_SCHEMA.md) — example PDP schema
+- [Cedar starter schema](docs/CEDAR_STARTER_SCHEMA.md) — draft PDP schema
 
 ## Demos
 
